@@ -140,6 +140,7 @@ class TreePanel(QWidget):
 
         # Inline warning banner (hidden by default)
         self.warning_widget = QWidget()
+        self.warning_widget.setObjectName("warningBanner")
         self.warning_widget.setVisible(False)
         warning_layout = QHBoxLayout(self.warning_widget)
         warning_layout.setContentsMargins(12, 10, 12, 10)
@@ -200,7 +201,7 @@ class TreePanel(QWidget):
 
         self.warning_widget.setStyleSheet(
             """
-            QWidget {
+            QWidget#warningBanner {
                 background-color: #fff3cd;
                 border-left: 4px solid #ffc107;
                 border-radius: 3px;
