@@ -415,7 +415,7 @@ padding: 4px;</string>
             </property>
            </widget>
           </item>
-          <item row="1" column="0">
+          <item row="0" column="1">
            <widget class="QRadioButton" name="grid_display_radio_button">
             <property name="text">
              <string>Grid (vector)</string>
