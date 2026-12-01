@@ -15,6 +15,21 @@ single step begins.
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-11-26
+
+Field-test follow-ups on top of 2.2.3 below, not yet released.
+
+### Fixed
+
+- Clicking a GeoE3 tree node could show a result layer with no colour
+  scale, or a stale one - `add_to_map()` never looked for the
+  same-basename `.qml` sidecar a computed result's own workflow leaves
+  next to it, whether it was building that layer fresh or reusing an
+  already-open one. Both paths now apply it, since every layer this
+  function manages is a GeoE3 result by definition. Country-pack
+  imports now also write that sidecar next to extracted results, so a
+  later re-click picks it up the same way a live run does. Fixes #531.
+
 ## [2.2.3] - 2026-11-25
 
 Field-test follow-ups on top of 2.2.2 below, not yet released.
