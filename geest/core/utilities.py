@@ -93,6 +93,21 @@ def add_to_map(
         else:
             log_message(f"Adding raster layer: {layer_name}")
             layer = QgsRasterLayer(layer_uri, layer_name)
+            # A computed result's own workflow (_combine_rasters_to_vrt())
+            # leaves a same-basename .qml sidecar next to the raster -
+            # loading it here is what gives a freshly (re)constructed
+            # layer its colour scale instead of QGIS's default greyscale
+            # single-band render. Without this, clicking a tree node
+            # whose layer isn't already open (or isn't found by the
+            # source-matching check below) added the raster with no
+            # style at all (worldbank/GeoE3 issue #531).
+            sidecar_qml = os.path.splitext(layer_uri)[0] + ".qml"
+            if os.path.exists(sidecar_qml):
+                error_message, success = layer.loadNamedStyle(sidecar_qml)
+                if not success:
+                    log_message(
+                        f"Could not load style '{sidecar_qml}': {error_message}", tag="GeoE3", level=Qgis.Warning
+                    )
 
         if not layer.isValid():
             log_message(

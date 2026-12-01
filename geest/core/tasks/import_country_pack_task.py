@@ -7,6 +7,7 @@ project from a country pack GeoPackage in the background.
 
 import json
 import os
+import shutil
 from typing import Dict, List
 from urllib.parse import quote
 
@@ -206,10 +207,7 @@ class ImportCountryPackTask(QgsTask):
                         log_message(f"Skipping invalid layer '{source.layer_name}' ({source.path})", tag="GeoE3")
                         continue
 
-                    # Already-computed results have no companion .qml next
-                    # to the extracted copy (unlike a normal run, which
-                    # writes one alongside the .vrt at computation time) -
-                    # apply the same style the rest of the app would have,
+                    # Apply the same style the rest of the app would have,
                     # rather than leaving QGIS's arbitrary auto-styling.
                     qml_path = result_qml_path(source.layer_name, result_roles)
                     if qml_path and os.path.exists(qml_path):
@@ -221,6 +219,26 @@ class ImportCountryPackTask(QgsTask):
                         error_message, success = layer.loadNamedStyle(qml_path)
                         if not success:
                             log_message(f"Could not style '{source.layer_name}': {error_message}", tag="GeoE3")
+
+                        # A normal run's own _combine_rasters_to_vrt() leaves
+                        # a same-basename .qml sidecar next to the raster on
+                        # disk - a live run reconstructs the layer later
+                        # (e.g. clicking the tree node again) straight from
+                        # that sidecar. The extracted copy had none, so
+                        # add_to_map() built a fresh, unstyled layer every
+                        # time it couldn't find the already-loaded one by
+                        # matching source - this writes the same sidecar so
+                        # that path styles correctly too (worldbank/GeoE3
+                        # issue #531).
+                        if source.kind == "raster":
+                            sidecar_qml = os.path.splitext(source.path)[0] + ".qml"
+                            if not os.path.exists(sidecar_qml):
+                                try:
+                                    shutil.copyfile(qml_path, sidecar_qml)
+                                except OSError as e:
+                                    log_message(
+                                        f"Could not write style sidecar for '{source.layer_name}': {e}", tag="GeoE3"
+                                    )
 
                     project.addMapLayer(layer, False)
                     group.addLayer(layer)
