@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Regression test for add_to_map() not styling a freshly-constructed
-raster layer.
+"""Regression test for add_to_map() not styling a result raster layer.
 
 A computed result's own workflow (_combine_rasters_to_vrt()) leaves a
 same-basename .qml sidecar next to the raster on disk, but add_to_map()
-never looked for it when building a QgsRasterLayer from scratch -
-clicking a tree node whose layer wasn't already open in the project (or
-wasn't found by the source-matching reuse check) added the raster with
-QGIS's default grey single-band render instead of the real colour scale
-(worldbank/GeoE3 issue #531).
+never looked for it - neither when building a fresh QgsRasterLayer (a
+tree node whose layer wasn't already open, or wasn't found by the
+source-matching reuse check), nor when reusing an already-open one
+(clicking the tree node again after something else restyled it). Both
+cases left the layer showing something other than the real colour scale
+(worldbank/GeoE3 issue #531). Every layer add_to_map() manages is a
+GeoE3 result by definition, so both paths must enforce the style, not
+just the fresh-build one.
 """
 import os
 import shutil
@@ -16,7 +18,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from qgis.core import QgsProject
+from qgis.core import QgsProject, QgsSingleBandGrayRenderer
 from utilities_for_testing import get_qgis_app
 
 from geest.core import JsonTreeItem
@@ -81,6 +83,26 @@ class TestAddToMapRasterStyle(unittest.TestCase):
         layers = list(QgsProject.instance().mapLayers().values())
         self.assertEqual(len(layers), 1)
         self.assertNotEqual(layers[0].renderer().type(), "singlebandpseudocolor")
+
+    @patch("geest.core.utilities.iface")
+    def test_reusing_an_already_open_layer_still_reapplies_the_style(self, _mock_iface):
+        """Clicking the tree node a second time must restore the GeoE3
+        style even if something else (the user, a different tool) left
+        the already-open layer showing a different renderer - the reuse
+        path only reloaded the data before, it never touched styling."""
+        raster_path = self._copy_raster(with_sidecar_qml=True)
+        item = _indicator_item(raster_path)
+        add_to_map(item)
+
+        layer = next(iter(QgsProject.instance().mapLayers().values()))
+        layer.setRenderer(QgsSingleBandGrayRenderer(layer.dataProvider(), 1))
+        self.assertEqual(layer.renderer().type(), "singlebandgray")
+
+        add_to_map(item)
+
+        layers = list(QgsProject.instance().mapLayers().values())
+        self.assertEqual(len(layers), 1, "the second click must reuse the layer, not add a duplicate")
+        self.assertEqual(layers[0].renderer().type(), "singlebandpseudocolor")
 
 
 if __name__ == "__main__":

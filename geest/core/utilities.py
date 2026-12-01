@@ -82,7 +82,24 @@ def add_to_map(
         if not layer_name:
             layer_name = item.data(0)
 
-        if "gpkg" in layer_uri:
+        # A computed result raster's own workflow (_combine_rasters_to_vrt())
+        # leaves a same-basename .qml sidecar next to it. Every layer this
+        # function manages - freshly built, or reused from an earlier click -
+        # is a GeoE3 result by definition, so it should always show that
+        # style: not QGIS's default grey render on a fresh build, and not
+        # some stale previous style (the user's own edit, or none at all)
+        # on a reused one either (worldbank/GeoE3 issue #531).
+        is_gpkg = "gpkg" in layer_uri
+        sidecar_qml = None if is_gpkg else os.path.splitext(layer_uri)[0] + ".qml"
+
+        def _apply_sidecar_style(target_layer):
+            if not sidecar_qml or not os.path.exists(sidecar_qml):
+                return
+            error_message, success = target_layer.loadNamedStyle(sidecar_qml)
+            if not success:
+                log_message(f"Could not load style '{sidecar_qml}': {error_message}", tag="GeoE3", level=Qgis.Warning)
+
+        if is_gpkg:
             log_message(f"Adding GeoPackage layer: {layer_name}")
             layer = QgsVectorLayer(layer_uri, layer_name, "ogr")
             if qml_key:
@@ -93,21 +110,7 @@ def add_to_map(
         else:
             log_message(f"Adding raster layer: {layer_name}")
             layer = QgsRasterLayer(layer_uri, layer_name)
-            # A computed result's own workflow (_combine_rasters_to_vrt())
-            # leaves a same-basename .qml sidecar next to the raster -
-            # loading it here is what gives a freshly (re)constructed
-            # layer its colour scale instead of QGIS's default greyscale
-            # single-band render. Without this, clicking a tree node
-            # whose layer isn't already open (or isn't found by the
-            # source-matching check below) added the raster with no
-            # style at all (worldbank/GeoE3 issue #531).
-            sidecar_qml = os.path.splitext(layer_uri)[0] + ".qml"
-            if os.path.exists(sidecar_qml):
-                error_message, success = layer.loadNamedStyle(sidecar_qml)
-                if not success:
-                    log_message(
-                        f"Could not load style '{sidecar_qml}': {error_message}", tag="GeoE3", level=Qgis.Warning
-                    )
+            _apply_sidecar_style(layer)
 
         if not layer.isValid():
             log_message(
@@ -163,6 +166,7 @@ def add_to_map(
             # Make the layer visible
             layer_tree_layer.setItemVisibilityChecked(True)
             existing_layer.reload()
+            _apply_sidecar_style(existing_layer)
         else:
             # Add the new layer to the appropriate subgroup
             QgsProject.instance().addMapLayer(layer, False)
