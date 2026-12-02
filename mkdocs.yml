@@ -3,7 +3,7 @@
 site_name: GeoE3
 site_description: >
   Geospatial Enabling Environments for Employment — a QGIS plugin implementing
-  the World Bank's Geospatial Women's Employment Analytical Framework (GeoWEAF).
+  the World Bank Group's Geospatial Women's Employment Analytical Framework (GeoWEAF).
 site_url: https://worldbank.github.io/GeoE3/
 site_author: Kartoza
 

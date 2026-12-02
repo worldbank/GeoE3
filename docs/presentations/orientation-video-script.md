@@ -38,14 +38,14 @@ Saint Lucia or Portugal example already in the docs).
 GeoE3 logo and World Bank Group credit.
 
 > Quick bit of context before we dive in. GeoE3 was built to put a
-> genuinely rigorous spatial framework — the World Bank's GeoWEAF
+> genuinely rigorous spatial framework — the World Bank Group's GeoWEAF
 > methodology — into the hands of people who need to act on it, without
 > requiring a team of GIS specialists or a custom data pipeline for
 > every country.
 >
 > If you're a planner, a researcher, a gender specialist, or an analyst
-> who needs to identify *where* economic enablement is weakest, and
-> *why*, this tool does the heavy spatial lifting so you can focus on
+> who needs to identify _where_ economic enablement is weakest, and
+> _why_, this tool does the heavy spatial lifting so you can focus on
 > the interpretation and the intervention. You don't need to be a QGIS
 > expert. If you can click through a wizard and fill in a few
 > dialogs, you can run a full analysis.
@@ -58,7 +58,7 @@ GeoE3 logo and World Bank Group credit.
 model tree in QGIS with the three top-level dimensions expanded.
 
 > GeoE3 — the Geospatial Enabling Environments for Employment tool —
-> implements the World Bank's GeoWEAF framework: the Geospatial Women's
+> implements the World Bank Group's GeoWEAF framework: the Geospatial Women's
 > Employment Analytical Framework. It combines three kinds of evidence
 > into one score:
 >
@@ -206,7 +206,7 @@ quick look at the Geofabrik/GADM/HDX/WorldPop pages.
 >
 > And a handful of Contextual indicators — the legal and policy ones —
 > are entered as a single researched number you look up yourself, from
-> published indices like the World Bank's Women, Business and the Law
+> published indices like the World Bank Group's Women, Business and the Law
 > database, or the EPLEX database for the generic, non-gender-specific
 > version of the analysis.
 >
@@ -233,7 +233,7 @@ glimpse of the PDF report scrolling.
 > for every single output. If you've supplied population data, you also
 > get GeoE3 by Population — a richer, 15-class view combining
 > enablement with population density, so you can see not just where
-> enablement is low, but where it's low *and* a lot of people actually
+> enablement is low, but where it's low _and_ a lot of people actually
 > live.
 >
 > You also get a full PDF analysis report automatically — credits,
