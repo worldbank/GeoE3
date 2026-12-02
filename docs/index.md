@@ -72,40 +72,32 @@ scores: Contextual, Accessibility and Place Characterization.
 
 <div class="grid cards" markdown>
 
-- :material-map-marker-radius:{ .lg .middle } **Dimensions**
+-   :material-map-marker-radius:{ .lg .middle } **Dimensions**
 
-  ***
+    Contextual, Accessibility and Place Characterization factors combine into
+    one enablement score per cell.
 
-  Contextual, Accessibility and Place Characterization factors combine into
-  one enablement score per cell.
+    [:octicons-arrow-right-24: Walk through a real analysis](training/index.md)
 
-  [:octicons-arrow-right-24: Walk through a real analysis](training/index.md)
+-   :material-download-network:{ .lg .middle } **Built-in data collection**
 
-- :material-download-network:{ .lg .middle } **Built-in data collection**
+    OpenStreetMap, GHSL settlement data and Ookla broadband coverage can be downloaded
+    straight into the project automatically.
 
-  ***
+    [:octicons-arrow-right-24: Data collection](training/datacollection.md)
 
-  OpenStreetMap, GHSL settlement data and Ookla broadband coverage can be downloaded
-  straight into the project automatically.
+-   :material-chart-areaspline:{ .lg .middle } **Insights that drive investment**
 
-  [:octicons-arrow-right-24: Data collection](training/datacollection.md)
+    Combine population distribution with enablement scores to flag the
+    highest-impact places to act.
 
-- :material-chart-areaspline:{ .lg .middle } **Insights that drive investment**
+    [:octicons-arrow-right-24: Viewing your results](training/insights.md)
 
-  ***
+-   :material-puzzle-outline:{ .lg .middle } **A QGIS plugin**
 
-  Combine population distribution with enablement scores to flag the
-  highest-impact places to act.
+    Installs from the QGIS Plugin Manager.
 
-  [:octicons-arrow-right-24: Viewing your results](training/insights.md)
-
-- :material-puzzle-outline:{ .lg .middle } **A QGIS plugin**
-
-  ***
-
-  Installs from the QGIS Plugin Manager.
-
-  [:octicons-arrow-right-24: Installation](training/installation.md)
+    [:octicons-arrow-right-24: Installation](training/installation.md)
 
 </div>
 
