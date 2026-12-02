@@ -19,6 +19,7 @@ from geest.core.country_pack_import import (
     _project_level_import_targets,
     import_country_pack,
     layer_display_names,
+    layer_group_paths,
     result_layer_roles,
     result_qml_path,
     sync_layer_metadata_fields,
@@ -149,6 +150,7 @@ class ImportCountryPackTask(QgsTask):
         project_targets = _project_level_import_targets(model)
         result_roles = result_layer_roles(model)
         display_names = layer_display_names(model, indicator_targets, project_targets)
+        group_paths = layer_group_paths(model)
 
         # Names it after the destination folder rather than the country
         # (unlike build_country_pack()'s *_geoe3.gpkg) - the admin0 name
@@ -169,6 +171,23 @@ class ImportCountryPackTask(QgsTask):
                 group = root.insertGroup(index, name)
                 group.setIsMutuallyExclusive(True)
             return group
+
+        def _nested_group(parent_group, layer_name: str):
+            """Resolve/create the pretty-named dimension/factor subgroup
+            path (layer_group_paths()) under parent_group - same nesting
+            add_to_map()/add_grid_layer_to_map() build for a live run, so
+            an imported project's Layers panel is organised the same way
+            (worldbank/GeoE3 issue #543). A layer_name with no entry sits
+            directly in parent_group.
+            """
+            target_group = parent_group
+            for name in group_paths.get(layer_name, []):
+                sub_group = target_group.findGroup(name)
+                if sub_group is None:
+                    sub_group = target_group.addGroup(name)
+                    sub_group.setIsMutuallyExclusive(True)
+                target_group = sub_group
+            return target_group
 
         grouped_sources = [
             (_group("Study Area", 0), study_area_sources(self.working_directory)),
@@ -241,7 +260,7 @@ class ImportCountryPackTask(QgsTask):
                                     )
 
                     project.addMapLayer(layer, False)
-                    group.addLayer(layer)
+                    _nested_group(group, source.layer_name).addLayer(layer)
                     added += 1
 
                     if source.layer_name in indicator_targets:
