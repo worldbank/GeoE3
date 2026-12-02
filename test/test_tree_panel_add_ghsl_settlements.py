@@ -80,6 +80,23 @@ class TestAddGhslSettlementsToMapRestoresVisibility(unittest.TestCase):
         self.assertEqual(len(layer_nodes), 1)
         self.assertTrue(layer_nodes[0].isVisible())
 
+    @patch("geest.gui.panels.tree_panel.iface")
+    def test_fill_is_mostly_transparent_so_layers_underneath_still_show(self, mock_iface):
+        """Regression test: the layer kept QGIS's arbitrary default solid
+        fill, completely hiding the GeoE3 Score layer underneath it -
+        the real style (ghsl_settlements.qml) is a ~90% transparent
+        white fill, applied here, not left for QGIS's default."""
+        project = QgsProject.instance()
+        root = project.layerTreeRoot()
+        root.insertGroup(0, "GeoE3 Study Area")
+
+        TreePanel.add_ghsl_settlements_to_map(self.panel)
+
+        layer = next(iter(project.mapLayers().values()))
+        fill_color = layer.renderer().symbol().color()
+        self.assertEqual((fill_color.red(), fill_color.green(), fill_color.blue()), (255, 255, 255))
+        self.assertLess(fill_color.alpha(), 255 * 0.15, "fill must be close to 90% transparent, not solid")
+
 
 if __name__ == "__main__":
     unittest.main()

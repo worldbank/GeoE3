@@ -13,7 +13,7 @@
         <layer enabled="1" class="SimpleFill" id="{62f16d1e-b1a5-4a31-9ae1-8502020f02c8}" locked="0" pass="0">
           <Option type="Map">
             <Option type="QString" name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0"/>
-            <Option type="QString" name="color" value="183,72,75,19,rgb:0.7176471,0.2823529,0.2941176,0.0734264"/>
+            <Option type="QString" name="color" value="255,255,255,26,rgb:1,1,1,0.1019608"/>
             <Option type="QString" name="joinstyle" value="bevel"/>
             <Option type="QString" name="offset" value="0,0"/>
             <Option type="QString" name="offset_map_unit_scale" value="3x:0,0,0,0,0,0"/>

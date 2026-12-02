@@ -2289,6 +2289,17 @@ class TreePanel(QWidget):
             )
             return
 
+        # Without this, the layer kept QGIS's arbitrary default solid
+        # fill, completely hiding whatever GeoE3 result is showing
+        # underneath it - the real style is a 90% transparent white
+        # fill, just enough to see the settlement extents without
+        # blocking the layer it sits on top of.
+        qml_path = resources_path("resources", "qml", "ghsl_settlements.qml")
+        if os.path.exists(qml_path):
+            error_message, success = layer.loadNamedStyle(qml_path)
+            if not success:
+                log_message(f"Could not style GHSL settlements layer: {error_message}", tag="GeoE3")
+
         # Add to map under Study Area group
         project = QgsProject.instance()
         root = project.layerTreeRoot()
