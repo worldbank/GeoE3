@@ -260,5 +260,90 @@ class TestImportCountryPackTaskLoadsLayers(unittest.TestCase):
         self.assertNotIn("point_mask", names)
 
 
+class TestImportCountryPackTaskGroupNesting(unittest.TestCase):
+    """Regression test: an imported project's Layers panel must be
+    organised into the same dimension/factor group hierarchy a live run
+    builds (add_to_map()/add_grid_layer_to_map()), named by each item's
+    pretty display title - not a flat bucket of correctly-named layers
+    with no structure at all (worldbank/GeoE3 issue #543).
+    """
+
+    def setUp(self):
+        QgsProject.instance().clear()
+        self.pack_path = os.path.join(TEST_DATA, "_import_task_group_nesting_test.gpkg")
+        if os.path.exists(self.pack_path):
+            os.remove(self.pack_path)
+        self.import_dir = tempfile.mkdtemp(prefix="geoe3_import_task_group_test_")
+
+    def tearDown(self):
+        QgsProject.instance().clear()
+        if os.path.exists(self.pack_path):
+            os.remove(self.pack_path)
+        shutil.rmtree(self.import_dir, ignore_errors=True)
+
+    def _model(self):
+        return {
+            "dimensions": [
+                {
+                    "id": "accessibility",
+                    "name": "Accessibility",
+                    "factors": [
+                        {
+                            "id": "women_s_travel_patterns",
+                            "name": "Women's Travel Patterns",
+                            "result_file": os.path.join(TEST_DATA, "rasters", "raster.tif"),
+                            "indicators": [
+                                {
+                                    "id": "Primary_School_Location",
+                                    "indicator": "Location of Primary Schools",
+                                    "analysis_mode": "use_point_per_cell",
+                                    "point_per_cell_layer_source": os.path.join(
+                                        TEST_DATA, "points", "fake_childcare.gpkg|layername=fake_childcare"
+                                    ),
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    def test_indicator_input_nests_under_dimension_and_factor_groups(self):
+        build_country_pack(working_directory=TEST_DATA, model=self._model(), output_path=self.pack_path)
+
+        task = ImportCountryPackTask(self.pack_path, self.import_dir)
+        self.assertTrue(task.run())
+        task.finished(True)
+
+        root = QgsProject.instance().layerTreeRoot()
+        inputs_group = root.findGroup(os.path.basename(self.import_dir))
+        dimension_group = inputs_group.findGroup("Accessibility")
+        self.assertIsNotNone(dimension_group, "dimension subgroup must be created under the inputs group")
+        factor_group = dimension_group.findGroup("Women's Travel Patterns")
+        self.assertIsNotNone(factor_group, "factor subgroup must be nested under the dimension subgroup")
+
+        indicator_node = next(
+            node for node in factor_group.findLayers() if node.layer().name() == "Location of Primary Schools"
+        )
+        self.assertEqual(indicator_node.parent(), factor_group)
+
+    def test_factor_result_nests_under_its_dimension_group(self):
+        build_country_pack(working_directory=TEST_DATA, model=self._model(), output_path=self.pack_path)
+
+        task = ImportCountryPackTask(self.pack_path, self.import_dir)
+        self.assertTrue(task.run())
+        task.finished(True)
+
+        root = QgsProject.instance().layerTreeRoot()
+        results_group = root.findGroup("GeoE3 Results")
+        dimension_group = results_group.findGroup("Accessibility")
+        self.assertIsNotNone(dimension_group, "a factor result must nest one level under its dimension's own group")
+
+        factor_result_node = next(
+            node for node in dimension_group.findLayers() if node.layer().name() == "Women's Travel Patterns"
+        )
+        self.assertEqual(factor_result_node.parent(), dimension_group)
+
+
 if __name__ == "__main__":
     unittest.main()

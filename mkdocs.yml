@@ -3,7 +3,7 @@
 site_name: GeoE3
 site_description: >
   Geospatial Enabling Environments for Employment — a QGIS plugin implementing
-  the World Bank's Geospatial Women's Employment Analytical Framework (GeoWEAF).
+  the World Bank Group's Geospatial Women's Employment Analytical Framework (GeoWEAF).
 site_url: https://worldbank.github.io/GeoE3/
 site_author: Kartoza
 
@@ -149,28 +149,27 @@ plugins:
 nav:
   - Home: index.md
   - Training Walkthrough:
-    - training/index.md
-    - 2-Hour Workshop Guide: training/workshop.md
-    - Installation: training/installation.md
-    - The Interface: training/interface.md
-    - The Model: training/the-model.md
-    - Processor Types: training/processor-types.md
-    - Getting Data: training/datacollection.md
-    - Configuring Items: training/configuring-items.md
-    - Contextual Dimension: training/contextual.md
-    - Accessibility Dimension: training/accessibility.md
-    - Place Characterization Dimension: training/placecharacterization.md
-    - Running the Analysis: training/running-the-analysis.md
-    - Viewing Your Results: training/insights.md
-    - The Analysis Report: training/report.md
-    - Sharing Your Results: training/sharing.md
+      - training/index.md
+      - Installation: training/installation.md
+      - The Interface: training/interface.md
+      - The Model: training/the-model.md
+      - Processor Types: training/processor-types.md
+      - Getting Data: training/datacollection.md
+      - Configuring Items: training/configuring-items.md
+      - Contextual Dimension: training/contextual.md
+      - Accessibility Dimension: training/accessibility.md
+      - Place Characterization Dimension: training/placecharacterization.md
+      - Running the Analysis: training/running-the-analysis.md
+      - Viewing Your Results: training/insights.md
+      - The Analysis Report: training/report.md
+      - Sharing Your Results: training/sharing.md
   - Troubleshooting: troubleshooting.md
   - About:
-    - about/index.md
-    - Background &amp; Framework: about/background.md
-    - Acknowledgements: about/acknowledgements.md
-    - Citation: about/citation.md
-    - Media &amp; Publications: about/media.md
-    - Legacy Detailed Reference: about/legacy-detailed-reference.md
-    - License: about/license.md
-    - Changelog: about/changelog.md
+      - about/index.md
+      - Background &amp; Framework: about/background.md
+      - Acknowledgements: about/acknowledgements.md
+      - Citation: about/citation.md
+      - Media &amp; Publications: about/media.md
+      - Legacy Detailed Reference: about/legacy-detailed-reference.md
+      - License: about/license.md
+      - Changelog: about/changelog.md

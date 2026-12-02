@@ -641,7 +641,7 @@ class ItemInfoPanel(QWidget):
             self.item_heading_label.setText(stop["label"])
             description = stop["description"]
             if not stop.get("available", True):
-                description = f"{description}  —  not yet computed"
+                description = f"{description}  Not yet computed."
             self.item_meta_label.setPlainText(description)
 
         # Name the actual destination stop rather than a generic

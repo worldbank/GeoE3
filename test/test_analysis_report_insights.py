@@ -68,8 +68,8 @@ class GridFixtureTestCase(unittest.TestCase):
 
 class TestReadGridColumns(GridFixtureTestCase):
     """_read_grid_columns() requires EVERY requested column to be
-    non-null and > 0 for a row to be returned - used where a single
-    cell's values across columns must be compared against each other.
+    non-null for a row to be returned - used where a single cell's
+    values across columns must be compared against each other.
     """
 
     def test_returns_rows_where_all_columns_are_valid(self):
@@ -79,12 +79,15 @@ class TestReadGridColumns(GridFixtureTestCase):
 
         self.assertEqual(sorted(rows), [(1.0, 4.0), (2.0, 5.0), (3.0, 6.0)])
 
-    def test_excludes_a_row_if_any_column_is_null_or_zero(self):
+    def test_excludes_a_row_if_any_column_is_null_but_keeps_zero(self):
+        """A literal 0 is a real score, not absent data - only an actual
+        NULL column (a cell outside that column's raster extent) drops
+        the row (worldbank/GeoE3 issue #532)."""
         self._make_grid({"a": [1.0, None, 3.0], "b": [4.0, 5.0, 0.0]})
 
         rows = AnalysisReport._read_grid_columns(self.report, ["a", "b"])
 
-        self.assertEqual(rows, [(1.0, 4.0)])
+        self.assertEqual(sorted(rows), [(1.0, 4.0), (3.0, 0.0)])
 
     def test_unsafe_column_name_is_refused(self):
         self._make_grid({"a": [1.0]})
@@ -100,18 +103,21 @@ class TestReadGridColumns(GridFixtureTestCase):
 
 
 class TestReadGridColumnsWithGaps(GridFixtureTestCase):
-    """_read_grid_columns_with_gaps() keeps every row, turning 0/NULL
+    """_read_grid_columns_with_gaps() keeps every row, turning only NULL
     into NaN rather than dropping it - needed for pairwise correlation,
-    where dropping any row missing ANY column can discard every row.
+    where dropping any row missing ANY column can discard every row. A
+    literal 0 is a real score and is kept as-is (worldbank/GeoE3 issue
+    #532).
     """
 
-    def test_null_and_zero_become_nan_without_dropping_the_row(self):
+    def test_only_null_becomes_nan_zero_is_kept(self):
         self._make_grid({"a": [1.0, None, 0.0], "b": [4.0, 5.0, 6.0]})
 
         data = AnalysisReport._read_grid_columns_with_gaps(self.report, ["a", "b"])
 
         self.assertEqual(data.shape, (3, 2))
-        numpy.testing.assert_array_equal(numpy.isnan(data[:, 0]), [False, True, True])
+        numpy.testing.assert_array_equal(numpy.isnan(data[:, 0]), [False, True, False])
+        numpy.testing.assert_array_equal(data[:, 0][~numpy.isnan(data[:, 0])], [1.0, 0.0])
         numpy.testing.assert_array_equal(numpy.isnan(data[:, 1]), [False, False, False])
 
     def test_missing_gpkg_returns_empty_array_with_right_width(self):

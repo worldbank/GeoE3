@@ -15,6 +15,81 @@ single step begins.
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-02
+
+Field-test follow-ups on top of 2.2.4 below, not yet released.
+
+### Fixed
+
+- Every grid-reading helper behind the score-distribution sparkline
+  (GUI and analysis report) and the report's insight pages (settlement
+  gap, opportunity overlap, factor correlation, limiting dimension)
+  excluded exact-0.0 cells on the theory that 0 meant "outside the
+  populated/opportunity area". That's wrong: nodata cells are already
+  excluded as NULL by `write_raster_values_to_grid()`, so a literal 0
+  is always a real sampled score - the same value the map's own QML
+  paints as the bottom "Very Low Enablement" class. Dropping it skewed
+  every percentage and average toward the higher classes whenever a
+  dataset had a large low-scoring area. `sparkline_data.py`,
+  `AnalysisReport._read_grid_columns()`/`_read_grid_columns_with_gaps()`/
+  `_opportunities_mask_score_histogram()`. Fixes #532.
+
+## [2.2.4] - 2026-11-26
+
+Field-test follow-ups on top of 2.2.3 below, not yet released.
+
+### Fixed
+
+- Clicking a GeoE3 tree node could show a result layer with no colour
+  scale, or a stale one - `add_to_map()` never looked for the
+  same-basename `.qml` sidecar a computed result's own workflow leaves
+  next to it, whether it was building that layer fresh or reusing an
+  already-open one. Both paths now apply it, since every layer this
+  function manages is a GeoE3 result by definition. Country-pack
+  imports now also write that sidecar next to extracted results, so a
+  later re-click picks it up the same way a live run does. Fixes #531.
+
+## [2.2.3] - 2026-11-25
+
+Field-test follow-ups on top of 2.2.2 below, not yet released.
+
+### Fixed
+
+- A factor/dimension/analysis aggregation whose child was broken (e.g.
+  an indicator with no data source configured) still reported itself
+  "Completed successfully" - `get_grid_columns_and_weights()`'s
+  `ValueError` for that case was caught and converted into a clean
+  `None` return, which fell through to the "no features found nearby"
+  neutral-raster fallback instead of surfacing as a real failure.
+  Letting it propagate (matching the raster-first sibling path, which
+  already did this correctly) makes every ancestor level correctly
+  report the failure instead of silently completing over it.
+  `AggregationWorkflowBase._process_aggregate_grid_first()`.
+- A failed indicator left its parent factor, dimension and the
+  top-level analysis all still showing their last cached "Completed
+  successfully", since nothing re-aggregates just because one child's
+  own run failed - `on_workflow_completed()` only invalidated ancestors
+  on success. `JsonTreeItem.markAncestorsFailed()` now marks the whole
+  ancestor chain "Workflow failed" immediately instead of waiting for
+  a separate re-aggregation.
+- A declined workflow produced two redundant notifications for the
+  same failure (a red bar in the GeoE3 panel and a duplicate yellow
+  bar in the main QGIS window) - `add_workflow()` emitted
+  `processing_error` on top of the caller's own skip notification.
+- Multi-buffer and single-buffer indicators configured for Regional
+  scale (e.g. Women's Travel Patterns, Water/Sanitation Access) showed
+  no reference table for their own percentage-overlap scoring, only
+  National/Local's unrelated distance-ring tables - the reference now
+  shows all three scales side by side, labelling whichever matches the
+  project's actual scale "(current)". Also dropped the redundant
+  buffer-distance line (it broke the three-column layout and could go
+  stale against the input box below) and sorted rows highest score
+  first to match the other two tables.
+- Clicking the tree panel's "Project" button on an already-open
+  project had no way back - the Setup panel's back button always went
+  to the Credits/onboarding screen regardless. It now returns to the
+  tree when a project is actually open.
+
 ## [2.2.2] - 2026-11-24
 
 Field-test follow-ups on top of 2.2.1 below, not yet released.

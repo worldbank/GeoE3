@@ -10,9 +10,8 @@
 
 ### The Theory Behind
 
-
 <p style="text-align: justify;">
-GeoE3 was built for the practical implementation of the <a href="https://documents1.worldbank.org/curated/en/099121123091527675/pdf/P1792121dc820d04419928140a279022b42.pdf" target="_blank"><strong>Geospatial Women’s Employment Analytical Framework (GeoWEAF)</strong></a>, developed by the World Bank, which identifies the location-specific factors affecting women's access to jobs. <a href="background/"><strong>This framework</strong></a> categorizes regions based on their level of support for enabling women’s access to employment. It identifies 15 critical, spatially varying factors that influence women’s job prospects, divided into three main dimensions: Contextual, Accessibility, and Place Characterization.
+GeoE3 was built for the practical implementation of the <a href="https://documents1.worldbank.org/curated/en/099121123091527675/pdf/P1792121dc820d04419928140a279022b42.pdf" target="_blank"><strong>Geospatial Women’s Employment Analytical Framework (GeoWEAF)</strong></a>, developed by the World Bank Group, which identifies the location-specific factors affecting women's access to jobs. <a href="background/"><strong>This framework</strong></a> categorizes regions based on their level of support for enabling women’s access to employment. It identifies 15 critical, spatially varying factors that influence women’s job prospects, divided into three main dimensions: Contextual, Accessibility, and Place Characterization.
 </p>
 <p style="text-align: justify;">
 The full <a href="https://documents.worldbank.org/en/publication/documents-reports/documentdetail/099121123091527675/p1792120dc820d04409928040a279022b42" target="_blank"><strong>methodology report</strong></a> covers the framework in more depth, including the research behind each of the 15 factors.
@@ -30,6 +29,7 @@ Second, for existing job sites, GeoE3 highlights which infrastructure investment
 </p>
 
 #### GeoE3 serves to:
+
 - <strong>Identify employment and business opportunities</strong> for women across multiple sectors.
 - <strong>Guide investment decisions</strong> that promote gender-inclusive infrastructure and reduce barriers.
 - <strong>Support policy-making</strong> through geospatial assessments that encourage gender equity across regions.

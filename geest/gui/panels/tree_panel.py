@@ -140,6 +140,7 @@ class TreePanel(QWidget):
 
         # Inline warning banner (hidden by default)
         self.warning_widget = QWidget()
+        self.warning_widget.setObjectName("warningBanner")
         self.warning_widget.setVisible(False)
         warning_layout = QHBoxLayout(self.warning_widget)
         warning_layout.setContentsMargins(12, 10, 12, 10)
@@ -200,7 +201,7 @@ class TreePanel(QWidget):
 
         self.warning_widget.setStyleSheet(
             """
-            QWidget {
+            QWidget#warningBanner {
                 background-color: #fff3cd;
                 border-left: 4px solid #ffc107;
                 border-radius: 3px;
@@ -535,9 +536,9 @@ class TreePanel(QWidget):
         """Find an already-added layer's tree node under a group, by source URI or display name.
 
         Mirrors add_to_map()/add_grid_layer_to_map()'s own group-nesting
-        resolution (item.getPaths(), truncating the item's own leaf) and
-        dedup keys (source URI for add_to_map(), display name for
-        add_grid_layer_to_map()) - this just stops short of actually
+        resolution (item.getDisplayPaths(), truncating the item's own
+        leaf) and dedup keys (source URI for add_to_map(), display name
+        for add_grid_layer_to_map()) - this just stops short of actually
         adding/reloading anything, so a caller can decide to merely
         reveal what's already there instead.
 
@@ -558,7 +559,7 @@ class TreePanel(QWidget):
         parent_group = root.findGroup(group)
         if parent_group is None:
             return None
-        for path in item.getPaths()[:-1] if item is not None else []:
+        for path in item.getDisplayPaths()[:-1] if item is not None else []:
             parent_group = parent_group.findGroup(path)
             if parent_group is None:
                 return None
@@ -2764,13 +2765,16 @@ class TreePanel(QWidget):
             else:
                 log_message(f"Failed to apply QML style: {error_message}")
 
-            # Check if a layer with the same data source exists in the correct group
+            # Check if a layer with the same data source exists in the
+            # correct group - a tree node's own layer can be None (see
+            # utilities.add_to_map()'s own guard for why).
             existing_layer = None
             for child in geoe3_group.children():
                 if isinstance(child, QgsLayerTreeGroup):
                     continue
-                if child.layer().source() == gpkg_layer_path:
-                    existing_layer = child.layer()
+                child_layer = child.layer()
+                if child_layer is not None and child_layer.source() == gpkg_layer_path:
+                    existing_layer = child_layer
                     break
 
             # If the layer exists, refresh it instead of removing and re-adding
@@ -3505,6 +3509,17 @@ class TreePanel(QWidget):
         if success:
             item.invalidateAncestors()
             self._invalidate_analysis_report_cache()
+        else:
+            # Mark every ancestor failed immediately, rather than leaving
+            # them claiming "Completed successfully" until something
+            # separately re-runs that aggregation stage (which a single
+            # failed indicator's own run never does on its own) - see
+            # JsonTreeItem.markAncestorsFailed()'s docstring.
+            failed_id = item.attribute("id", item.guid)
+            detail = item.attribute("error", "")
+            reason = f"{failed_id} failed: {detail}" if detail else f"{failed_id} failed."
+            item.markAncestorsFailed(reason)
+            self._refresh_tree_view()
 
         self.save_json_to_working_directory()
 

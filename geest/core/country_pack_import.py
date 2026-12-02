@@ -301,6 +301,50 @@ def layer_display_names(
     return names
 
 
+def layer_group_paths(model: dict) -> Dict[str, List[str]]:
+    """layer_name -> the pretty-named subgroup path that layer's own group should nest under.
+
+    Mirrors JsonTreeItem.getDisplayPaths()[:-1] (the groups ABOVE an
+    item's own layer, named by pretty display title rather than id
+    slug) for every layer_name this import pipeline can produce, so an
+    imported project's Layers panel is organised the same way a live
+    run's add_to_map()/add_grid_layer_to_map() would - not flat buckets
+    with correctly-named layers but no hierarchy (worldbank/GeoE3 issue
+    #543).
+
+    Args:
+        model: The parsed model.json document.
+
+    Returns:
+        layer_name -> [dimension_name] for a factor's own input/result
+        layer, or [dimension_name, factor_name] for an indicator's own
+        input/result layer. A layer_name absent here sits flat in its
+        own top-level group - a dimension's own result, the top-level
+        analysis result, a project-level input, and a study_area.gpkg
+        layer have no dimension/factor path to nest under in a live run
+        either - same as a dimension/factor with neither "name" nor
+        "id" set, which would otherwise nest under a blank group name.
+    """
+    paths: Dict[str, List[str]] = {}
+    for dimension in model.get("dimensions", []):
+        dimension_name = dimension.get("name") or dimension.get("id", "")
+        for factor in dimension.get("factors", []):
+            factor_name = factor.get("name") or factor.get("id", "")
+            factor_id = factor.get("id")
+            if dimension_name and factor_id:
+                paths[f"fac_{factor_id}{RESULT_SUFFIX}"] = [dimension_name]
+            if not (dimension_name and factor_name):
+                continue
+            for indicator in factor.get("indicators", []):
+                indicator_id = indicator.get("id")
+                if not indicator_id:
+                    continue
+                group_path = [dimension_name, factor_name]
+                paths[indicator_id] = group_path
+                paths[f"{indicator_id}{RESULT_SUFFIX}"] = group_path
+    return paths
+
+
 def _all_table_names(pack_path: str) -> set:
     """Every table name a country pack GeoPackage contains, vector and raster alike.
 

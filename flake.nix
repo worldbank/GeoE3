@@ -8,7 +8,7 @@
   # which hydra built (and cached) qgis 4.0.3 and qgis-ltr 3.44.11; later
   # revisions bump gdal to 3.13 which breaks the pdal build, so QGIS is
   # uncached there and would compile from source on every machine.
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/b4f4a5cf27a0eb848c6212be746a0a718f3bb019";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/9a87c979055861499417d782c250bb3cb9f453cf";
 
   outputs =
     {

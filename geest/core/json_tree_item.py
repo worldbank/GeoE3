@@ -694,6 +694,34 @@ class JsonTreeItem:
             path.append(self.attribute("id", "").lower().replace(" ", "_"))
         return path
 
+    def getDisplayPaths(self) -> []:
+        """Same shape as getPaths(), but each segment is the item's own
+        pretty display title (data(0) - the same text the GeoE3 panel's
+        own tree shows) instead of its machine id slug.
+
+        For naming QGIS layer-tree groups, which should read the same as
+        the panel's tree - a country-pack import already shows an
+        indicator's pretty title on its own layer (layer_display_names()),
+        but a live run's add_to_map()/add_grid_layer_to_map() built every
+        factor/dimension subgroup from the raw, lowercased, underscored id
+        instead (worldbank/GeoE3 issue #543). getPaths() itself must stay
+        id-based: it also doubles as the on-disk workflow-output directory
+        name, which every already-run project's files depend on.
+
+        :return: A list of strings representing the display path of the item in the tree.
+        """
+        path = []
+        if self.isIndicator():
+            path.append(self.parentItem.parentItem.data(0))
+            path.append(self.parentItem.data(0))
+            path.append(self.data(0))
+        elif self.isFactor():
+            path.append(self.parentItem.data(0))
+            path.append(self.data(0))
+        if self.isDimension():
+            path.append(self.data(0))
+        return path
+
     def gridColumnName(self) -> str:
         """Return this item's own column name in study_area_grid.
 
@@ -730,6 +758,37 @@ class JsonTreeItem:
             with ancestor.atomicAttributeUpdate() as attrs:
                 attrs["result"] = ""
                 attrs["result_file"] = ""
+            ancestor = ancestor.parentItem
+
+    def markAncestorsFailed(self, reason: str) -> None:
+        """Mark every ancestor as failed because this item's own workflow just did.
+
+        A factor/dimension/analysis aggregate is only ever as good as the
+        children it was computed from - a failed child left every
+        ancestor showing its last cached "Completed successfully" (or
+        "Configured, not run") untouched, since only a SUCCESSFUL run
+        called invalidateAncestors() at all. The aggregate itself only
+        catches up once something explicitly re-runs that aggregation
+        stage - which a single failed indicator's own run never does -
+        so until then the tree kept claiming everything above the
+        failure completed normally (worldbank/GeoE3 field report,
+        2026-11-25: a Nigeria Regional indicator with no point layer set
+        failed correctly, but its parent factor, dimension and the
+        top-level analysis all still showed "Completed successfully").
+        Setting result/error here (matching the exact strings
+        getStatus()/WorkflowQueueManager._mark_item_errored() already use
+        for "Workflow failed") makes every ancestor honestly reflect the
+        failure immediately, not just eventually once re-aggregated.
+
+        Args:
+            reason: Human-readable explanation, shown as the ancestor's
+                own error tooltip.
+        """
+        ancestor = self.parentItem
+        while ancestor is not None:
+            with ancestor.atomicAttributeUpdate() as attrs:
+                attrs["result"] = "Workflow Error"
+                attrs["error"] = reason
             ancestor = ancestor.parentItem
 
     def attributes(self):

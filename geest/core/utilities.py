@@ -82,7 +82,24 @@ def add_to_map(
         if not layer_name:
             layer_name = item.data(0)
 
-        if "gpkg" in layer_uri:
+        # A computed result raster's own workflow (_combine_rasters_to_vrt())
+        # leaves a same-basename .qml sidecar next to it. Every layer this
+        # function manages - freshly built, or reused from an earlier click -
+        # is a GeoE3 result by definition, so it should always show that
+        # style: not QGIS's default grey render on a fresh build, and not
+        # some stale previous style (the user's own edit, or none at all)
+        # on a reused one either (worldbank/GeoE3 issue #531).
+        is_gpkg = "gpkg" in layer_uri
+        sidecar_qml = None if is_gpkg else os.path.splitext(layer_uri)[0] + ".qml"
+
+        def _apply_sidecar_style(target_layer):
+            if not sidecar_qml or not os.path.exists(sidecar_qml):
+                return
+            error_message, success = target_layer.loadNamedStyle(sidecar_qml)
+            if not success:
+                log_message(f"Could not load style '{sidecar_qml}': {error_message}", tag="GeoE3", level=Qgis.Warning)
+
+        if is_gpkg:
             log_message(f"Adding GeoPackage layer: {layer_name}")
             layer = QgsVectorLayer(layer_uri, layer_name, "ogr")
             if qml_key:
@@ -93,6 +110,7 @@ def add_to_map(
         else:
             log_message(f"Adding raster layer: {layer_name}")
             layer = QgsRasterLayer(layer_uri, layer_name)
+            _apply_sidecar_style(layer)
 
         if not layer.isValid():
             log_message(
@@ -111,8 +129,11 @@ def add_to_map(
             geoe3_group = root.insertGroup(0, group)  # Insert at the top of the layers panel
             geoe3_group.setIsMutuallyExclusive(True)  # Make the group mutually exclusive
 
-        # Traverse the tree view structure to determine the appropriate subgroup based on paths
-        path_list = item.getPaths()
+        # Traverse the tree view structure to determine the appropriate subgroup based on paths.
+        # Group names use the item's own pretty display title (same text
+        # the GeoE3 panel's tree shows), not its machine id slug - see
+        # JsonTreeItem.getDisplayPaths().
+        path_list = item.getDisplayPaths()
         parent_group = geoe3_group
         # truncate the last item from the path list
         # as we want to add the layer to the group
@@ -127,14 +148,20 @@ def add_to_map(
 
             parent_group = sub_group
 
-        # Check if a layer with the same data source exists in the correct group
+        # Check if a layer with the same data source exists in the correct group.
+        # A tree node's own layer can be None - its underlying QgsMapLayer
+        # was removed from the project (e.g. by Clear Item/a mask-mode
+        # change invalidating a stale result) without the leftover node
+        # itself being pruned - calling .source() on that crashed Run
+        # Item outright (worldbank/GeoE3 issue #541).
         existing_layer = None
         layer_tree_layer = None
         for child in parent_group.children():
             if isinstance(child, QgsLayerTreeGroup):
                 continue
-            if child.layer().source() == layer_uri:
-                existing_layer = child.layer()
+            child_layer = child.layer()
+            if child_layer is not None and child_layer.source() == layer_uri:
+                existing_layer = child_layer
                 layer_tree_layer = child
                 break
 
@@ -148,6 +175,7 @@ def add_to_map(
             # Make the layer visible
             layer_tree_layer.setItemVisibilityChecked(True)
             existing_layer.reload()
+            _apply_sidecar_style(existing_layer)
         else:
             # Add the new layer to the appropriate subgroup
             QgsProject.instance().addMapLayer(layer, False)
@@ -304,8 +332,10 @@ def add_grid_layer_to_map(
         geoe3_group = root.insertGroup(0, group)
         geoe3_group.setIsMutuallyExclusive(True)
 
-    # Traverse the tree view structure to determine the appropriate subgroup
-    path_list = item.getPaths()
+    # Traverse the tree view structure to determine the appropriate subgroup.
+    # Group names use the item's own pretty display title, not its machine
+    # id slug - see JsonTreeItem.getDisplayPaths().
+    path_list = item.getDisplayPaths()
     parent_group = geoe3_group
     # Truncate the last item from the path list
     path_list = path_list[:-1]
@@ -317,14 +347,16 @@ def add_grid_layer_to_map(
             sub_group.setIsMutuallyExclusive(True)
         parent_group = sub_group
 
-    # Check if a layer with the same name exists in the group
+    # Check if a layer with the same name exists in the group - a tree
+    # node's own layer can be None (see add_to_map()'s own guard for why).
     existing_layer = None
     layer_tree_layer = None
     for child in parent_group.children():
         if isinstance(child, QgsLayerTreeGroup):
             continue
-        if child.layer().name() == layer_name:
-            existing_layer = child.layer()
+        child_layer = child.layer()
+        if child_layer is not None and child_layer.name() == layer_name:
+            existing_layer = child_layer
             layer_tree_layer = child
             break
 
@@ -391,7 +423,9 @@ def remove_from_map(item: "JsonTreeItem", group: str = "GeoE3") -> None:
         return
 
     parent_group = geoe3_group
-    for path in item.getPaths()[:-1]:
+    # Matches add_to_map()/add_grid_layer_to_map()'s own group-naming -
+    # see JsonTreeItem.getDisplayPaths().
+    for path in item.getDisplayPaths()[:-1]:
         parent_group = parent_group.findGroup(path)
         if parent_group is None:
             # Nothing was ever added under this item - nothing to remove.

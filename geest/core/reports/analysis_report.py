@@ -819,10 +819,12 @@ class AnalysisReport(BaseReport):
         columns some insights need (e.g. "which of these columns is
         lowest for this cell").
 
-        Only rows where every requested column is non-null and > 0 are
-        returned - the same "exclude 0/NULL" convention every other grid
-        read in this file follows (0 typically means outside the
-        populated/opportunity area, not a genuine low score).
+        Only rows where every requested column is non-null are returned -
+        a cell outside a column's raster extent is never written in the
+        first place (write_raster_values_to_grid() skips nodata), so it
+        stays NULL; a literal 0 is a real score and is kept, same
+        reasoning as sparkline_data.read_grid_column_values() (worldbank/
+        GeoE3 issue #532).
 
         Returns:
             A list of row tuples, or [] if the grid isn't available or
@@ -840,7 +842,7 @@ class AnalysisReport(BaseReport):
             log_message(f"Refusing to read grid columns: {error}", tag="GeoE3")
             return []
 
-        where_sql = " AND ".join(f"{c} IS NOT NULL AND {c} > 0" for c in quoted)
+        where_sql = " AND ".join(f"{c} IS NOT NULL" for c in quoted)
         query = f"SELECT {', '.join(quoted)} FROM study_area_grid WHERE {where_sql}"  # nosec B608
         try:
             connection = sqlite3.connect(self.grid_gpkg_path)
@@ -891,10 +893,10 @@ class AnalysisReport(BaseReport):
             return numpy.empty((0, len(column_names)))
 
         data = numpy.array(rows, dtype=float)
-        # 0 means "outside the populated/opportunity area", the same
-        # exclusion convention every other grid read in this file
-        # follows - treat it the same as NULL (already NaN from SQLite).
-        data[data == 0] = numpy.nan
+        # SQLite already hands back a genuine NULL cell as NaN here - a
+        # literal 0 is a real score, not a stand-in for "no data" (see
+        # sparkline_data.read_grid_column_values()'s docstring), so it's
+        # deliberately NOT also mapped to NaN.
         return data
 
     def _grid_column_score_histogram(self, column_name: str) -> list:
@@ -1749,8 +1751,7 @@ class AnalysisReport(BaseReport):
             connection = sqlite3.connect(self.grid_gpkg_path)
             try:
                 rows = connection.execute(
-                    "SELECT geoe3 FROM study_area_grid "
-                    "WHERE opportunities_mask = 1 AND geoe3 IS NOT NULL AND geoe3 > 0"
+                    "SELECT geoe3 FROM study_area_grid WHERE opportunities_mask = 1 AND geoe3 IS NOT NULL"
                 ).fetchall()
             finally:
                 connection.close()

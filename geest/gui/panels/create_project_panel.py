@@ -28,6 +28,7 @@ from qgis.PyQt.QtGui import QFont, QPixmap
 from qgis.PyQt.QtWidgets import QComboBox, QFileDialog, QMessageBox, QWidget
 
 from geest.core import WorkflowQueueManager
+from geest.core.grid_column_utils import grid_cell_count
 from geest.core.h3_utils import (
     estimate_h3_cells_for_area,
     h3_cell_area_km2,
@@ -64,6 +65,9 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
 
     MIN_H3_ESTIMATED_CELLS = 3
     MAX_H3_ESTIMATED_CELLS = 200000
+    # Below this many grid cells, default new projects to vector display -
+    # rasters just waste disk/render time at this scale.
+    SMALL_GRID_VECTOR_DEFAULT_THRESHOLD = 50000
 
     def __init__(self):
         """🏗️ Initialize the instance."""
@@ -696,6 +700,29 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
         self.child_progress_bar.setVisible(False)
         self.study_area_task = None
 
+    def _default_render_strategy_for_small_grid(self, gpkg_path: str) -> None:
+        """Default a fresh project's analysis display to vector on a small grid.
+
+        Only applies when the project hasn't already got an explicit
+        ``render_strategy`` (e.g. a re-run of an interrupted setup on an
+        existing model.json) - this sets a default, it never overrides a
+        choice the user already made.
+        """
+        cell_count = grid_cell_count(gpkg_path)
+        if not (0 <= cell_count < self.SMALL_GRID_VECTOR_DEFAULT_THRESHOLD):
+            return
+        model_path = os.path.join(self.working_dir, "model.json")
+        try:
+            with open(model_path, "r") as f:
+                model = json.load(f)
+            if "render_strategy" in model:
+                return
+            model["render_strategy"] = "vector"
+            with open(model_path, "w") as f:
+                json.dump(model, f, indent=2)
+        except Exception as e:
+            log_message(f"Could not set default render strategy: {e}", tag="GeoE3", level=Qgis.Warning)
+
     def on_task_completed(self):
         """Slot to be called when the task completes successfully."""
         self.study_area_task = None
@@ -709,6 +736,9 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
         self._last_map_refresh_ts = 0.0
         self.add_bboxes_to_map()
 
+        gpkg_path = os.path.join(self.working_dir, "study_area", "study_area.gpkg")
+        self._default_render_strategy_for_small_grid(gpkg_path)
+
         # Use child progress bar for report generation (main bar stays at 100%)
         self.child_progress_bar.setMinimum(0)
         self.child_progress_bar.setMaximum(0)  # Indeterminate/bouncing
@@ -720,7 +750,6 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
         self.processing_info_label.setEnabled(True)
 
         # Start report generation in background
-        gpkg_path = os.path.join(self.working_dir, "study_area", "study_area.gpkg")
         self.report_task = StudyAreaReportTask(self.working_dir, gpkg_path)
         self.report_task.taskCompleted.connect(self.on_report_completed)
         self.report_task.taskTerminated.connect(self.on_report_failed)

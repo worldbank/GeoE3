@@ -7,6 +7,7 @@ project from a country pack GeoPackage in the background.
 
 import json
 import os
+import shutil
 from typing import Dict, List
 from urllib.parse import quote
 
@@ -18,6 +19,7 @@ from geest.core.country_pack_import import (
     _project_level_import_targets,
     import_country_pack,
     layer_display_names,
+    layer_group_paths,
     result_layer_roles,
     result_qml_path,
     sync_layer_metadata_fields,
@@ -148,6 +150,7 @@ class ImportCountryPackTask(QgsTask):
         project_targets = _project_level_import_targets(model)
         result_roles = result_layer_roles(model)
         display_names = layer_display_names(model, indicator_targets, project_targets)
+        group_paths = layer_group_paths(model)
 
         # Names it after the destination folder rather than the country
         # (unlike build_country_pack()'s *_geoe3.gpkg) - the admin0 name
@@ -168,6 +171,23 @@ class ImportCountryPackTask(QgsTask):
                 group = root.insertGroup(index, name)
                 group.setIsMutuallyExclusive(True)
             return group
+
+        def _nested_group(parent_group, layer_name: str):
+            """Resolve/create the pretty-named dimension/factor subgroup
+            path (layer_group_paths()) under parent_group - same nesting
+            add_to_map()/add_grid_layer_to_map() build for a live run, so
+            an imported project's Layers panel is organised the same way
+            (worldbank/GeoE3 issue #543). A layer_name with no entry sits
+            directly in parent_group.
+            """
+            target_group = parent_group
+            for name in group_paths.get(layer_name, []):
+                sub_group = target_group.findGroup(name)
+                if sub_group is None:
+                    sub_group = target_group.addGroup(name)
+                    sub_group.setIsMutuallyExclusive(True)
+                target_group = sub_group
+            return target_group
 
         grouped_sources = [
             (_group("Study Area", 0), study_area_sources(self.working_directory)),
@@ -206,10 +226,7 @@ class ImportCountryPackTask(QgsTask):
                         log_message(f"Skipping invalid layer '{source.layer_name}' ({source.path})", tag="GeoE3")
                         continue
 
-                    # Already-computed results have no companion .qml next
-                    # to the extracted copy (unlike a normal run, which
-                    # writes one alongside the .vrt at computation time) -
-                    # apply the same style the rest of the app would have,
+                    # Apply the same style the rest of the app would have,
                     # rather than leaving QGIS's arbitrary auto-styling.
                     qml_path = result_qml_path(source.layer_name, result_roles)
                     if qml_path and os.path.exists(qml_path):
@@ -222,8 +239,28 @@ class ImportCountryPackTask(QgsTask):
                         if not success:
                             log_message(f"Could not style '{source.layer_name}': {error_message}", tag="GeoE3")
 
+                        # A normal run's own _combine_rasters_to_vrt() leaves
+                        # a same-basename .qml sidecar next to the raster on
+                        # disk - a live run reconstructs the layer later
+                        # (e.g. clicking the tree node again) straight from
+                        # that sidecar. The extracted copy had none, so
+                        # add_to_map() built a fresh, unstyled layer every
+                        # time it couldn't find the already-loaded one by
+                        # matching source - this writes the same sidecar so
+                        # that path styles correctly too (worldbank/GeoE3
+                        # issue #531).
+                        if source.kind == "raster":
+                            sidecar_qml = os.path.splitext(source.path)[0] + ".qml"
+                            if not os.path.exists(sidecar_qml):
+                                try:
+                                    shutil.copyfile(qml_path, sidecar_qml)
+                                except OSError as e:
+                                    log_message(
+                                        f"Could not write style sidecar for '{source.layer_name}': {e}", tag="GeoE3"
+                                    )
+
                     project.addMapLayer(layer, False)
-                    group.addLayer(layer)
+                    _nested_group(group, source.layer_name).addLayer(layer)
                     added += 1
 
                     if source.layer_name in indicator_targets:
