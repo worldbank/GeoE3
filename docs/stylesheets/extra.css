@@ -175,7 +175,11 @@ body,
 
 .kz-hero {
     position: relative;
-    text-align: center;
+    display: grid;
+    grid-template-columns: minmax(220px, 380px) 1fr;
+    align-items: center;
+    gap: 2rem;
+    text-align: left;
     padding: 2.5rem 1.75rem;
     margin: -1.5rem -0.75rem 2rem -0.75rem;
     border-radius: 0.75rem;
@@ -189,8 +193,16 @@ body,
     color: var(--surface-cloud);
 }
 
+/* The framework illustration sits in the hero's own left-hand column -
+   a plain <img>, not a markdown figure, so no caption/border chrome. */
+.kz-hero__media img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
 .kz-hero h1 {
-    margin: 0.25rem auto 0.5rem;
+    margin: 0.25rem 0 0.5rem;
     max-width: 24ch;
     font-size: 2.2rem;
     line-height: 1.1;
@@ -199,7 +211,7 @@ body,
 }
 
 .kz-hero p {
-    margin: 0 auto 1.5rem;
+    margin: 0 0 1.5rem;
     max-width: 50ch;
     font-size: 1rem;
     line-height: 1.5;
@@ -254,7 +266,7 @@ body,
     flex-wrap: wrap;
     gap: 0.75rem;
     margin: 0;
-    justify-content: center;
+    justify-content: flex-start;
 }
 /* Selectors are intentionally prefixed with `.md-typeset` so they beat
    mkdocs-material's `.md-typeset a { color: … }` rule (which would
@@ -305,6 +317,10 @@ body,
         padding: 2rem 1.5rem;
     }
     .kz-hero h1 { font-size: 1.8rem; }
+    .kz-hero__media {
+        max-width: 280px;
+        margin: 0 auto;
+    }
 }
 
 /* -----------------------------------------------------------------------
