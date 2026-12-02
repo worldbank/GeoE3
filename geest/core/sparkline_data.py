@@ -71,17 +71,27 @@ def read_grid_column_values(gpkg_path: str, column_name: str):
     authoritative source for them (the raster is a resampled render,
     not the data itself).
 
-    Exact 0/NULL is dropped: a large share of cells carry a literal 0
-    (outside the populated/opportunity area, not a genuine "very low"
-    score), and counting it would flatten the distribution any
-    sparkline built from this exists to show.
+    Only NULL is dropped - a cell outside the raster's extent, or on a
+    nodata pixel, is never written in the first place (see
+    write_raster_values_to_grid(), which explicitly "Skips nodata
+    values"), so it stays NULL and is correctly excluded here. A literal
+    0.0 is a real sampled value, not a stand-in for "no data" - the same
+    QML that paints the map treats 0 as the bottom of the "Very Low
+    Enablement" (red) class, not as absent. An earlier version of this
+    function also excluded exact 0.0 on the theory that it meant
+    "outside the populated/opportunity area" - that's wrong for a plain
+    score column and silently dropped a huge share of genuinely very-low
+    cells from the distribution, making the sparkline (and the matching
+    chart in the analysis report, which reads through this same
+    function) disagree with what the map obviously shows (worldbank/
+    GeoE3 issue #532).
 
     Args:
         gpkg_path: Path to study_area.gpkg.
         column_name: study_area_grid column to read.
 
     Returns:
-        A 1-D numpy array of the column's non-null, non-zero values.
+        A 1-D numpy array of the column's non-null values.
     """
     if not gpkg_path or not os.path.exists(gpkg_path):
         return numpy.array([])
@@ -95,8 +105,7 @@ def read_grid_column_values(gpkg_path: str, column_name: str):
         connection = sqlite3.connect(gpkg_path)
         try:
             rows = connection.execute(
-                f"SELECT {quoted_column} FROM study_area_grid "  # nosec B608
-                f"WHERE {quoted_column} IS NOT NULL AND {quoted_column} > 0"
+                f"SELECT {quoted_column} FROM study_area_grid WHERE {quoted_column} IS NOT NULL"  # nosec B608
             ).fetchall()
         finally:
             connection.close()
@@ -114,21 +123,31 @@ def read_vector_field_values(layer, field_name: str):
     (one administrative zone per feature), with no study_area_grid
     column backing them the way per-cell products have.
 
+    Only NULL is dropped (a zone with no underlying scored pixels) - a
+    literal 0 is a real majority score, not absent data, same reasoning
+    as read_grid_column_values() (worldbank/GeoE3 issue #532).
+
     Args:
         layer: The QgsVectorLayer to read.
         field_name: Attribute holding the per-zone score (e.g.
             "_majority").
 
     Returns:
-        A 1-D numpy array of the field's non-null, non-zero values.
+        A 1-D numpy array of the field's non-null values.
     """
     field_index = layer.fields().indexFromName(field_name)
     if field_index < 0:
         return numpy.array([])
+
+    def _is_null(value) -> bool:
+        # feature.attribute() can hand back QGIS's own null QVariant
+        # rather than Python None for an unset field - "is not None"
+        # alone lets it slip through and blow up
+        # numpy.array(..., dtype=float) below.
+        return value is None or (hasattr(value, "isNull") and value.isNull())
+
     values = [
-        value
-        for value in (feature.attribute(field_index) for feature in layer.getFeatures())
-        if value is not None and value > 0
+        value for value in (feature.attribute(field_index) for feature in layer.getFeatures()) if not _is_null(value)
     ]
     return numpy.array(values, dtype=float)
 

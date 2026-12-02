@@ -29,7 +29,8 @@ class TestGridColumnScoreHistogram(unittest.TestCase):
     1-15 bivariate "by population" score) uses an entirely different
     colour scheme than the plain 0-5 scale this sparkline shows.
 
-    Score 0 must never leak into the 1-5 distribution the sparkline shows.
+    Score 0 belongs in the lowest (0,1] class, same as the map's own QML -
+    only NULL (never written for an out-of-extent/nodata cell) is dropped.
     """
 
     def setUp(self):
@@ -60,12 +61,19 @@ class TestGridColumnScoreHistogram(unittest.TestCase):
             layer.CreateFeature(feature)
         dataset = None
 
-    def test_excludes_score_zero_from_the_returned_counts(self):
+    def test_score_zero_is_included_in_the_lowest_class(self):
+        """Regression: an earlier version dropped every exact-0.0 cell on
+        the theory that 0 meant "outside the populated/opportunity area" -
+        wrong for a plain score column, where 0 is a real "Very Low
+        Enablement" value and nodata cells are already excluded via NULL
+        (worldbank/GeoE3 issue #532)."""
         self._make_grid("geoe3", [0, 0, 0, 1, 2, 2, 3, 4, 5, 5])
 
         counts = AnalysisReport._grid_column_score_histogram(self.report, "geoe3")
 
-        self.assertEqual(counts, [1, 2, 1, 1, 2])
+        # The three 0s and the one 1 all fall in (0,1] - QGIS's DISCRETE
+        # shader is right-inclusive, so value == 1 also belongs here.
+        self.assertEqual(counts, [4, 2, 1, 1, 2])
 
     def test_null_cells_are_not_counted_as_score_zero(self):
         self._make_grid("geoe3", [None, None, 1, 1, 1])
@@ -448,10 +456,13 @@ class TestReadVectorFieldValues(unittest.TestCase):
 
         return QgsVectorLayer(f"{self.gpkg_path}|layername=zones", "zones", "ogr")
 
-    def test_excludes_null_and_zero_values(self):
+    def test_excludes_null_but_keeps_zero_values(self):
+        """A literal 0 is a real majority score (same reasoning as
+        _read_grid_column_values() - worldbank/GeoE3 issue #532); only a
+        zone with no underlying scored pixels (NULL) is dropped."""
         self._make_zones([1.0, 0.0, None, 3.5])
         values = AnalysisReport._read_vector_field_values(self._load_layer(), "_majority")
-        self.assertEqual(sorted(values.tolist()), [1.0, 3.5])
+        self.assertEqual(sorted(values.tolist()), [0.0, 1.0, 3.5])
 
     def test_missing_field_returns_empty_array(self):
         self._make_zones([1.0])
