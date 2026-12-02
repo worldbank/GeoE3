@@ -15,6 +15,25 @@ single step begins.
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-02
+
+Field-test follow-ups on top of 2.2.4 below, not yet released.
+
+### Fixed
+
+- Every grid-reading helper behind the score-distribution sparkline
+  (GUI and analysis report) and the report's insight pages (settlement
+  gap, opportunity overlap, factor correlation, limiting dimension)
+  excluded exact-0.0 cells on the theory that 0 meant "outside the
+  populated/opportunity area". That's wrong: nodata cells are already
+  excluded as NULL by `write_raster_values_to_grid()`, so a literal 0
+  is always a real sampled score - the same value the map's own QML
+  paints as the bottom "Very Low Enablement" class. Dropping it skewed
+  every percentage and average toward the higher classes whenever a
+  dataset had a large low-scoring area. `sparkline_data.py`,
+  `AnalysisReport._read_grid_columns()`/`_read_grid_columns_with_gaps()`/
+  `_opportunities_mask_score_histogram()`. Fixes #532.
+
 ## [2.2.4] - 2026-11-26
 
 Field-test follow-ups on top of 2.2.3 below, not yet released.
