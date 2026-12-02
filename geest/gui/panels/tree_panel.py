@@ -2765,13 +2765,16 @@ class TreePanel(QWidget):
             else:
                 log_message(f"Failed to apply QML style: {error_message}")
 
-            # Check if a layer with the same data source exists in the correct group
+            # Check if a layer with the same data source exists in the
+            # correct group - a tree node's own layer can be None (see
+            # utilities.add_to_map()'s own guard for why).
             existing_layer = None
             for child in geoe3_group.children():
                 if isinstance(child, QgsLayerTreeGroup):
                     continue
-                if child.layer().source() == gpkg_layer_path:
-                    existing_layer = child.layer()
+                child_layer = child.layer()
+                if child_layer is not None and child_layer.source() == gpkg_layer_path:
+                    existing_layer = child_layer
                     break
 
             # If the layer exists, refresh it instead of removing and re-adding

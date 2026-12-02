@@ -148,14 +148,20 @@ def add_to_map(
 
             parent_group = sub_group
 
-        # Check if a layer with the same data source exists in the correct group
+        # Check if a layer with the same data source exists in the correct group.
+        # A tree node's own layer can be None - its underlying QgsMapLayer
+        # was removed from the project (e.g. by Clear Item/a mask-mode
+        # change invalidating a stale result) without the leftover node
+        # itself being pruned - calling .source() on that crashed Run
+        # Item outright (worldbank/GeoE3 issue #541).
         existing_layer = None
         layer_tree_layer = None
         for child in parent_group.children():
             if isinstance(child, QgsLayerTreeGroup):
                 continue
-            if child.layer().source() == layer_uri:
-                existing_layer = child.layer()
+            child_layer = child.layer()
+            if child_layer is not None and child_layer.source() == layer_uri:
+                existing_layer = child_layer
                 layer_tree_layer = child
                 break
 
@@ -341,14 +347,16 @@ def add_grid_layer_to_map(
             sub_group.setIsMutuallyExclusive(True)
         parent_group = sub_group
 
-    # Check if a layer with the same name exists in the group
+    # Check if a layer with the same name exists in the group - a tree
+    # node's own layer can be None (see add_to_map()'s own guard for why).
     existing_layer = None
     layer_tree_layer = None
     for child in parent_group.children():
         if isinstance(child, QgsLayerTreeGroup):
             continue
-        if child.layer().name() == layer_name:
-            existing_layer = child.layer()
+        child_layer = child.layer()
+        if child_layer is not None and child_layer.name() == layer_name:
+            existing_layer = child_layer
             layer_tree_layer = child
             break
 

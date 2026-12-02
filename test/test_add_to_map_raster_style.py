@@ -18,7 +18,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from qgis.core import QgsProject, QgsSingleBandGrayRenderer
+from qgis.core import QgsLayerTreeLayer, QgsProject, QgsSingleBandGrayRenderer
 from utilities_for_testing import get_qgis_app
 
 from geest.core import JsonTreeItem
@@ -102,6 +102,32 @@ class TestAddToMapRasterStyle(unittest.TestCase):
 
         layers = list(QgsProject.instance().mapLayers().values())
         self.assertEqual(len(layers), 1, "the second click must reuse the layer, not add a duplicate")
+        self.assertEqual(layers[0].renderer().type(), "singlebandpseudocolor")
+
+    @patch("geest.core.utilities.iface")
+    def test_a_dangling_tree_node_does_not_crash_the_existing_layer_search(self, _mock_iface):
+        """Regression test for a real crash: a tree node whose own layer
+        has been removed from the project (e.g. by a mask-mode change
+        invalidating a stale result) without the leftover node itself
+        being pruned left child.layer() returning None - calling
+        .source() on that crashed Run Item outright with 'NoneType'
+        object has no attribute 'source' (worldbank/GeoE3 issue #541).
+        """
+        raster_path = self._copy_raster(with_sidecar_qml=True)
+        item = _indicator_item(raster_path)
+
+        root = QgsProject.instance().layerTreeRoot()
+        geoe3_group = root.insertGroup(0, "GeoE3")
+        dim_group = geoe3_group.addGroup("Dimension")
+        fac_group = dim_group.addGroup("Factor")
+        # A node referencing a layer id the project never registered -
+        # the same shape a leftover/unsynced tree entry has in practice.
+        fac_group.addChildNode(QgsLayerTreeLayer("missing-layer-id", "Stale Indicator"))
+
+        add_to_map(item)
+
+        layers = list(QgsProject.instance().mapLayers().values())
+        self.assertEqual(len(layers), 1)
         self.assertEqual(layers[0].renderer().type(), "singlebandpseudocolor")
 
 
