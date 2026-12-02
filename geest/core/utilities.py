@@ -129,8 +129,11 @@ def add_to_map(
             geoe3_group = root.insertGroup(0, group)  # Insert at the top of the layers panel
             geoe3_group.setIsMutuallyExclusive(True)  # Make the group mutually exclusive
 
-        # Traverse the tree view structure to determine the appropriate subgroup based on paths
-        path_list = item.getPaths()
+        # Traverse the tree view structure to determine the appropriate subgroup based on paths.
+        # Group names use the item's own pretty display title (same text
+        # the GeoE3 panel's tree shows), not its machine id slug - see
+        # JsonTreeItem.getDisplayPaths().
+        path_list = item.getDisplayPaths()
         parent_group = geoe3_group
         # truncate the last item from the path list
         # as we want to add the layer to the group
@@ -323,8 +326,10 @@ def add_grid_layer_to_map(
         geoe3_group = root.insertGroup(0, group)
         geoe3_group.setIsMutuallyExclusive(True)
 
-    # Traverse the tree view structure to determine the appropriate subgroup
-    path_list = item.getPaths()
+    # Traverse the tree view structure to determine the appropriate subgroup.
+    # Group names use the item's own pretty display title, not its machine
+    # id slug - see JsonTreeItem.getDisplayPaths().
+    path_list = item.getDisplayPaths()
     parent_group = geoe3_group
     # Truncate the last item from the path list
     path_list = path_list[:-1]
@@ -410,7 +415,9 @@ def remove_from_map(item: "JsonTreeItem", group: str = "GeoE3") -> None:
         return
 
     parent_group = geoe3_group
-    for path in item.getPaths()[:-1]:
+    # Matches add_to_map()/add_grid_layer_to_map()'s own group-naming -
+    # see JsonTreeItem.getDisplayPaths().
+    for path in item.getDisplayPaths()[:-1]:
         parent_group = parent_group.findGroup(path)
         if parent_group is None:
             # Nothing was ever added under this item - nothing to remove.

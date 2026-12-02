@@ -694,6 +694,34 @@ class JsonTreeItem:
             path.append(self.attribute("id", "").lower().replace(" ", "_"))
         return path
 
+    def getDisplayPaths(self) -> []:
+        """Same shape as getPaths(), but each segment is the item's own
+        pretty display title (data(0) - the same text the GeoE3 panel's
+        own tree shows) instead of its machine id slug.
+
+        For naming QGIS layer-tree groups, which should read the same as
+        the panel's tree - a country-pack import already shows an
+        indicator's pretty title on its own layer (layer_display_names()),
+        but a live run's add_to_map()/add_grid_layer_to_map() built every
+        factor/dimension subgroup from the raw, lowercased, underscored id
+        instead (worldbank/GeoE3 issue #543). getPaths() itself must stay
+        id-based: it also doubles as the on-disk workflow-output directory
+        name, which every already-run project's files depend on.
+
+        :return: A list of strings representing the display path of the item in the tree.
+        """
+        path = []
+        if self.isIndicator():
+            path.append(self.parentItem.parentItem.data(0))
+            path.append(self.parentItem.data(0))
+            path.append(self.data(0))
+        elif self.isFactor():
+            path.append(self.parentItem.data(0))
+            path.append(self.data(0))
+        if self.isDimension():
+            path.append(self.data(0))
+        return path
+
     def gridColumnName(self) -> str:
         """Return this item's own column name in study_area_grid.
 

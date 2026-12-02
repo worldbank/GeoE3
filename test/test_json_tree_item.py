@@ -290,6 +290,24 @@ class TestJsonTreeItem(unittest.TestCase):
 
         self.assertEqual(indicator.getPaths(), ["fcv", "fcv", "fcv"])
 
+    def test_display_paths(self):
+        """getDisplayPaths() mirrors getPaths()'s shape but with each
+        item's own pretty display title (data(0)) instead of its id
+        slug - used for QGIS layer-tree group names, which should read
+        the same as the GeoE3 panel's own tree (worldbank/GeoE3 issue
+        #543). getPaths() itself stays id-based since it also doubles as
+        the on-disk workflow-output directory name."""
+        dimension = JsonTreeItem(self.test_data, role="dimension")
+        factor = JsonTreeItem(self.test_data, role="factor", parent=dimension)
+        indicator = JsonTreeItem(self.test_data, role="indicator", parent=factor)
+
+        dimension.appendChild(factor)
+        factor.appendChild(indicator)
+
+        self.assertEqual(indicator.getDisplayPaths(), ["Test Item", "Test Item", "Test Item"])
+        self.assertEqual(factor.getDisplayPaths(), ["Test Item", "Test Item"])
+        self.assertEqual(dimension.getDisplayPaths(), ["Test Item"])
+
     def test_get_descendant_indicators(self):
         """Test getDescendantIndicators method."""
         dimension = JsonTreeItem(self.test_data, role="dimension")

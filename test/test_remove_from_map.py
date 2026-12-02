@@ -22,7 +22,10 @@ def _memory_layer(name):
 
 
 def build_tree():
-    """dim1 -> fac1 -> ind1, matching the shape add_to_map()/getPaths() expect."""
+    """Dimension -> Factor -> Indicator, matching the shape add_to_map()/
+    getDisplayPaths() expect - group names are the item's own pretty
+    display title (data(0)), not its "id" slug (worldbank/GeoE3 issue
+    #543)."""
     dimension = JsonTreeItem(["Dimension", "Configured", 1.0, {"id": "dim1"}], role="dimension", parent=None)
     factor = JsonTreeItem(["Factor", "Configured", 1.0, {"id": "fac1"}], role="factor", parent=dimension)
     indicator = JsonTreeItem(["Indicator", "Configured", 1.0, {"id": "ind1"}], role="indicator", parent=factor)
@@ -41,16 +44,16 @@ class TestRemoveFromMap(unittest.TestCase):
         self.project.clear()
 
     def _build_layer_tree(self):
-        """GeoE3 / dim1 (factor's own group) / fac1 (indicator's own group).
+        """GeoE3 / Dimension (factor's own group) / Factor (indicator's own group).
 
         Mirrors what add_to_map()/add_grid_layer_to_map() build: an item's
-        own layer lives in the group named by getPaths()[:-1], i.e. one
-        level *above* the subgroup that holds its children.
+        own layer lives in the group named by getDisplayPaths()[:-1], i.e.
+        one level *above* the subgroup that holds its children.
         """
         root = self.project.layerTreeRoot()
         geoe3_group = root.insertGroup(0, "GeoE3")
-        dim1_group = geoe3_group.addGroup("dim1")  # factor's own group
-        fac1_group = dim1_group.addGroup("fac1")  # indicator's own group
+        dim1_group = geoe3_group.addGroup("Dimension")  # factor's own group
+        fac1_group = dim1_group.addGroup("Factor")  # indicator's own group
 
         factor_layer = _memory_layer("Factor")
         indicator_layer = _memory_layer("Indicator")
@@ -78,14 +81,14 @@ class TestRemoveFromMap(unittest.TestCase):
         remove_from_map(self.factor)
 
         root = self.project.layerTreeRoot()
-        self.assertIsNotNone(root.findGroup("GeoE3").findGroup("dim1"))
-        self.assertIsNotNone(root.findGroup("GeoE3").findGroup("dim1").findGroup("fac1"))
+        self.assertIsNotNone(root.findGroup("GeoE3").findGroup("Dimension"))
+        self.assertIsNotNone(root.findGroup("GeoE3").findGroup("Dimension").findGroup("Factor"))
         self.assertIsNotNone(fac1_group.findLayer(indicator_layer.id()))
 
     def test_removes_grid_variant_layer_too(self):
         root = self.project.layerTreeRoot()
         geoe3_group = root.insertGroup(0, "GeoE3")
-        dim1_group = geoe3_group.addGroup("dim1")
+        dim1_group = geoe3_group.addGroup("Dimension")
 
         grid_layer = _memory_layer("Factor (Grid)")
         self.project.addMapLayer(grid_layer, False)

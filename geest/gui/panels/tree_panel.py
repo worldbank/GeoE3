@@ -536,9 +536,9 @@ class TreePanel(QWidget):
         """Find an already-added layer's tree node under a group, by source URI or display name.
 
         Mirrors add_to_map()/add_grid_layer_to_map()'s own group-nesting
-        resolution (item.getPaths(), truncating the item's own leaf) and
-        dedup keys (source URI for add_to_map(), display name for
-        add_grid_layer_to_map()) - this just stops short of actually
+        resolution (item.getDisplayPaths(), truncating the item's own
+        leaf) and dedup keys (source URI for add_to_map(), display name
+        for add_grid_layer_to_map()) - this just stops short of actually
         adding/reloading anything, so a caller can decide to merely
         reveal what's already there instead.
 
@@ -559,7 +559,7 @@ class TreePanel(QWidget):
         parent_group = root.findGroup(group)
         if parent_group is None:
             return None
-        for path in item.getPaths()[:-1] if item is not None else []:
+        for path in item.getDisplayPaths()[:-1] if item is not None else []:
             parent_group = parent_group.findGroup(path)
             if parent_group is None:
                 return None
