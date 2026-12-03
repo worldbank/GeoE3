@@ -983,6 +983,17 @@ class WorkflowBase(QObject):
             QgsProcessingException: If raster layer is None or invalid.
         """
         raster_source = self._resolve_raster_source_for_processing()
+        # Pass the already-validated layer OBJECT to gdal:warpreproject
+        # below, not the bare source string - a GPKG raster-table
+        # subdataset URI (GPKG:path:table, see
+        # _resolve_raster_source_for_processing()'s docstring) round-trips
+        # through the GDAL provider's own connection-string parsing when
+        # given as a string INPUT, which has been seen to silently drop
+        # the warp's OUTPUT file on Windows (worldbank/GeoE3 field
+        # report, 2026-12-03: "Fire" hazard raster imported from a
+        # country pack). The layer is already known-valid at this point,
+        # so constructing it again here is just reusing that same check.
+        raster_layer = QgsRasterLayer(raster_source, self.layer_id)
 
         if self.cell_size_m <= 0:
             raise QgsProcessingException(
@@ -997,14 +1008,18 @@ class WorkflowBase(QObject):
                 "Cannot process empty raster subset extent."
             )
 
-        reprojected_raster_path = os.path.join(
-            self.workflow_directory,
-            f"{self.layer_id}_clipped_and_reprojected_{index}.tif",
+        reprojected_raster_path = os.path.normpath(
+            os.path.join(
+                self.workflow_directory,
+                f"{self.layer_id}_clipped_and_reprojected_{index}.tif",
+            )
         )
 
-        warped_raster_path = os.path.join(
-            self.workflow_directory,
-            f"{self.layer_id}_warp_tmp_{index}.tif",
+        warped_raster_path = os.path.normpath(
+            os.path.join(
+                self.workflow_directory,
+                f"{self.layer_id}_warp_tmp_{index}.tif",
+            )
         )
 
         target_extent = (
@@ -1013,7 +1028,7 @@ class WorkflowBase(QObject):
         )
 
         params = {
-            "INPUT": raster_source,
+            "INPUT": raster_layer,
             "TARGET_CRS": self.target_crs,
             "RESAMPLING": 0,
             "TARGET_RESOLUTION": self.cell_size_m,
@@ -1045,6 +1060,17 @@ class WorkflowBase(QObject):
                 level=Qgis.Critical,
             )
             raise
+        # processing.run() can return without raising even when the
+        # underlying GDAL call didn't actually write anything to OUTPUT -
+        # failing here with the real cause is far more useful than
+        # letting the fillnodata step below fail with an opaque "source
+        # layer not found" instead (worldbank/GeoE3 field report,
+        # 2026-12-03).
+        if not QgsRasterLayer(aoi).isValid():
+            raise QgsProcessingException(
+                f"gdal:warpreproject produced no usable raster at '{aoi}' for workflow "
+                f"'{self.workflow_name}' area {index} (input={raster_source})."
+            )
 
         params = {
             "INPUT": aoi,

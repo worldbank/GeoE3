@@ -12,12 +12,19 @@ GeoE3 field report, 2026-12-02: a country-pack-imported "Fire" hazard
 raster).
 """
 import os
+import shutil
 import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from osgeo import gdal
-from qgis.core import QgsProcessingException, QgsRasterLayer
+from qgis.core import (
+    QgsCoordinateReferenceSystem,
+    QgsGeometry,
+    QgsProcessingException,
+    QgsRasterLayer,
+    QgsRectangle,
+)
 from utilities_for_testing import get_qgis_app
 
 from geest.core.workflows.workflow_base import WorkflowBase
@@ -83,6 +90,83 @@ class TestResolveRasterSourceForProcessing(unittest.TestCase):
         resolved = WorkflowBase._resolve_raster_source_for_processing(self._fake_self(layer))
 
         self.assertEqual(resolved, source)
+
+
+class TestSubsetRasterLayerWarpOutputValidation(unittest.TestCase):
+    """_subset_raster_layer() chains gdal:warpreproject into native:fillnodata.
+
+    processing.run() can return a result dict without actually raising,
+    even when the underlying GDAL call silently wrote nothing - the
+    fillnodata step then fails on its own INPUT with an opaque "source
+    layer not found", which doesn't say warpreproject is the real cause
+    (worldbank/GeoE3 field report, 2026-12-03: a GPKG-sourced "Fire"
+    hazard raster on Windows). _subset_raster_layer() now checks the
+    warp's own OUTPUT before chaining into fillnodata.
+    """
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="test_subset_raster_layer_")
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _fake_self(self, raster_source):
+        fake = MagicMock()
+        fake.raster_layer = raster_source
+        fake.workflow_name = "use_environmental_hazards"
+        fake.cell_size_m = 100
+        fake.workflow_directory = self.temp_dir
+        fake.layer_id = "fire"
+        fake.target_crs = QgsCoordinateReferenceSystem("EPSG:4326")
+        fake.context = MagicMock()
+        fake._resolve_raster_source_for_processing = lambda: WorkflowBase._resolve_raster_source_for_processing(fake)
+        return fake
+
+    def _bbox(self):
+        return QgsGeometry.fromRect(QgsRectangle(0, 0, 1, 1))
+
+    def test_a_warp_that_writes_nothing_raises_instead_of_reaching_fillnodata(self):
+        source = os.path.join(TEST_DATA, "rasters", "env_fire_hazard.tif")
+
+        def fake_run(alg, params, context=None, feedback=None):
+            if alg == "gdal:warpreproject":
+                # Simulate the real-world failure: processing.run()
+                # returns normally, but OUTPUT was never actually written.
+                return {"OUTPUT": params["OUTPUT"]}
+            raise AssertionError(f"should never reach '{alg}' - warp output was invalid")
+
+        with patch("geest.core.workflows.workflow_base.processing.run", side_effect=fake_run):
+            with self.assertRaises(QgsProcessingException):
+                WorkflowBase._subset_raster_layer(self._fake_self(source), self._bbox(), 0)
+
+    def test_warpreproject_is_given_the_raster_layer_object_not_a_bare_string(self):
+        # A GPKG raster-table subdataset URI (GPKG:path:table) round-trips
+        # through the GDAL provider's own connection-string parsing when
+        # passed as a plain string INPUT - passing the already-validated
+        # layer object instead sidesteps that entirely.
+        gpkg_path = os.path.join(self.temp_dir, "fire.gpkg")
+        gdal.Translate(
+            gpkg_path,
+            os.path.join(TEST_DATA, "rasters", "env_fire_hazard.tif"),
+            format="GPKG",
+            outputType=gdal.GDT_Float32,
+            creationOptions=["RASTER_TABLE=Fire"],
+        )
+        source = f"GPKG:{gpkg_path}:Fire"
+        captured = {}
+
+        def fake_run(alg, params, context=None, feedback=None):
+            if alg == "gdal:warpreproject":
+                captured["input_param"] = params["INPUT"]
+            # Both steps just need to look like they produced real output.
+            shutil.copyfile(os.path.join(TEST_DATA, "rasters", "env_fire_hazard.tif"), params["OUTPUT"])
+            return {"OUTPUT": params["OUTPUT"]}
+
+        with patch("geest.core.workflows.workflow_base.processing.run", side_effect=fake_run):
+            WorkflowBase._subset_raster_layer(self._fake_self(source), self._bbox(), 0)
+
+        self.assertIsInstance(captured["input_param"], QgsRasterLayer)
+        self.assertEqual(captured["input_param"].source(), source)
 
 
 if __name__ == "__main__":

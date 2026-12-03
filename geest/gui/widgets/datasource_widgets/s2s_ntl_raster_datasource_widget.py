@@ -83,14 +83,29 @@ class S2SNTLRasterDataSourceWidget(RasterDataSourceWidget):
         """Build raster controls and append S2S fetch controls."""
         super().add_internal_widgets()
 
+        # Every bit of state update_attributes() reads (directly, or via
+        # S2SEnvironmentalHazardsRasterDataSourceWidget.update_attributes()'s
+        # own override) must exist before raster_layer_combo.setFilters()
+        # below: changing a QgsMapLayerComboBox's filter can itself change
+        # which layer is "current", synchronously emitting
+        # currentIndexChanged into update_attributes() (connected by
+        # super().add_internal_widgets() already). Confirmed live:
+        # setting this state after raster_layer_combo.setFilters() let
+        # that first, spurious call crash with AttributeError before any
+        # of it had run (worldbank/GeoE3 field report, 2026-12-03).
+        existing_s2s_field = getattr(self, "s2s_ntl_field", "")
+        self.s2s_ntl_field = existing_s2s_field or self.attributes.get("s2s_ntl_field") or DEFAULT_S2S_NTL_FIELD
+        self.s2s_task = None
+        self._s2s_gate_token = None
+        self.s2s_output_path = self.attributes.get("s2s_output_path", "")
+        self._s2s_error_handled = False
+
         self.raster_layer_combo.setFilters(
             QgsMapLayerProxyModel.Filter.RasterLayer | QgsMapLayerProxyModel.Filter.VectorLayer
         )
         self.raster_layer_combo.setToolTip("Select raster or vector layer from the map")
         self.raster_layer_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-        existing_s2s_field = getattr(self, "s2s_ntl_field", "")
-        self.s2s_ntl_field = existing_s2s_field or self.attributes.get("s2s_ntl_field") or DEFAULT_S2S_NTL_FIELD
         self.s2s_controls = DownloadTaskControls(
             button_text="Download from S2S",
             tooltip="Download data from Space2Stats",
@@ -108,11 +123,6 @@ class S2SNTLRasterDataSourceWidget(RasterDataSourceWidget):
         self.raster_line_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.layout.setStretchFactor(self.raster_layer_combo, 5)
         self.layout.setStretchFactor(self.raster_line_edit, 5)
-
-        self.s2s_task = None
-        self._s2s_gate_token = None
-        self.s2s_output_path = self.attributes.get("s2s_output_path", "")
-        self._s2s_error_handled = False
 
         if not self.s2s_output_path:
             settings = QSettings()

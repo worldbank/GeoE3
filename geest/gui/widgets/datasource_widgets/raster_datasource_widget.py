@@ -11,7 +11,15 @@ from qgis.core import Qgis, QgsMapLayerProxyModel, QgsProject
 from qgis.gui import QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QSettings, Qt
 from qgis.PyQt.QtGui import QFontMetrics, QIcon
-from qgis.PyQt.QtWidgets import QFileDialog, QLabel, QLineEdit, QSizePolicy, QStyle, QToolButton
+from qgis.PyQt.QtWidgets import (
+    QFileDialog,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QSizePolicy,
+    QStyle,
+    QToolButton,
+)
 
 from geest.utilities import log_message, resources_path
 
@@ -210,6 +218,33 @@ class RasterDataSourceWidget(BaseDataSourceWidget):
         except Exception as e:
             log_message(f"Error selecting raster: {e}", level=Qgis.Critical)
 
+    @staticmethod
+    def _is_gpkg_raster_subdataset(raster_layer) -> bool:
+        """Whether raster_layer is a raster table stored inside a GeoPackage.
+
+        A source like ``GPKG:path.gpkg:Fire`` is a GDAL subdataset URI,
+        not a plain file path - passing it straight into gdal:warpreproject
+        (see WorkflowBase._subset_raster_layer()) has been seen to
+        silently produce no output on Windows (worldbank/GeoE3 field
+        report, 2026-12-03), so it's rejected here before it can ever be
+        configured as an indicator's input.
+
+        A staticmethod called via the class (RasterDataSourceWidget.
+        _is_gpkg_raster_subdataset(...), see update_attributes()) rather
+        than `self.` on purpose - some tests call update_attributes()
+        with a bare MagicMock standing in for the whole widget (see
+        test_vector_datasource_widget_clear.py), where any `self.foo(...)`
+        access just returns another auto-truthy mock instead of running
+        real code.
+
+        Args:
+            raster_layer: The QgsRasterLayer the user just picked.
+
+        Returns:
+            True if this layer's source is a GPKG raster subdataset.
+        """
+        return raster_layer.providerType() == "gdal" and raster_layer.source().upper().startswith("GPKG:")
+
     def clear_raster(self):
         """
         Clears the raster line edit and hides it along with the clear button.
@@ -232,6 +267,23 @@ class RasterDataSourceWidget(BaseDataSourceWidget):
 
         # Collect data for the raster layer
         raster_layer = self.raster_layer_combo.currentLayer()
+        if raster_layer and RasterDataSourceWidget._is_gpkg_raster_subdataset(raster_layer):
+            QMessageBox.warning(
+                self,
+                "Unsupported Raster Source",
+                "Rasters stored inside a GeoPackage (for example a country "
+                "pack bundle) can't be used directly as an input here - "
+                "warping them has been seen to silently fail. Please "
+                "extract it to a standalone GeoTIFF first (QGIS's "
+                "Export → Save As on the layer) and select that file "
+                "instead.",
+            )
+            # Triggers this same slot again with no layer selected, which
+            # clears every _layer_* key below the normal way - see that
+            # branch's own comment for why all of them need clearing, not
+            # just the one this combo directly drives.
+            self.raster_layer_combo.setLayer(None)
+            return
         if not raster_layer:
             # Clear every key the layer combo ever wrote, not just the
             # (unused) "_layer" one - see vector_datasource_widget.py's

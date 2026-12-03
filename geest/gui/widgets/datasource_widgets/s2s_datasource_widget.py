@@ -10,6 +10,7 @@ from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsGeometry,
+    QgsLayerTreeGroup,
     QgsProject,
     QgsVectorLayer,
 )
@@ -25,6 +26,8 @@ from .vector_datasource_widget import VectorDataSourceWidget
 
 class S2SDataSourceWidget(VectorDataSourceWidget):
     """Vector datasource widget with optional Space2Stats download support."""
+
+    S3_LAYERS_GROUP_NAME = "S3 Layers"
 
     def add_internal_widgets(self) -> None:
         """Build base vector controls and append S2S controls."""
@@ -273,8 +276,17 @@ class S2SDataSourceWidget(VectorDataSourceWidget):
         self.layer_combo.setVisible(True)
         self.layer_combo.setLayer(output_layer)
 
-    @staticmethod
-    def _load_or_reuse_vector_layer(layer_path: str, layer_name: str) -> Optional[QgsVectorLayer]:
+    @classmethod
+    def _get_or_create_s3_layers_group(cls) -> QgsLayerTreeGroup:
+        """Return the 'S3 Layers' group at the bottom of the layer tree, creating it if needed."""
+        root = QgsProject.instance().layerTreeRoot()
+        group = root.findGroup(cls.S3_LAYERS_GROUP_NAME)
+        if group is None:
+            group = root.addGroup(cls.S3_LAYERS_GROUP_NAME)
+        return group
+
+    @classmethod
+    def _load_or_reuse_vector_layer(cls, layer_path: str, layer_name: str) -> Optional[QgsVectorLayer]:
         """Load a vector layer once, reusing an existing project layer when possible."""
         target_path = os.path.normpath(os.path.abspath(layer_path))
         for existing_layer in QgsProject.instance().mapLayers().values():
@@ -292,7 +304,10 @@ class S2SDataSourceWidget(VectorDataSourceWidget):
         if not output_layer.isValid():
             return None
 
-        QgsProject.instance().addMapLayer(output_layer)
+        QgsProject.instance().addMapLayer(output_layer, False)
+        group = cls._get_or_create_s3_layers_group()
+        layer_node = group.addLayer(output_layer)
+        layer_node.setItemVisibilityChecked(False)
         return output_layer
 
     def update_attributes(self):

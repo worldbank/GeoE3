@@ -15,6 +15,18 @@ single step begins.
 
 ## [Unreleased]
 
+## [2.2.7] - 2026-12-03
+
+Not yet released.
+
+### Fixed
+
+- S2S-sourced layers (e.g. environmental hazards) no longer flood the
+  Layers panel at the project root. They now land in a dedicated,
+  hidden-by-default "S3 Layers" group at the bottom of the layer tree,
+  and reloading an already-downloaded layer reuses it instead of
+  re-adding a duplicate. `s2s_datasource_widget.py`.
+
 ## [2.2.6] - 2026-12-02
 
 Field-test follow-ups on top of 2.2.5 below, not yet released.
