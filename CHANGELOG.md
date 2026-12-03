@@ -15,7 +15,7 @@ single step begins.
 
 ## [Unreleased]
 
-## [2.2.7] - 2026-12-03
+## [2.3.0] - 2026-12-03
 
 Not yet released.
 
@@ -26,6 +26,27 @@ Not yet released.
   hidden-by-default "S3 Layers" group at the bottom of the layer tree,
   and reloading an already-downloaded layer reuses it instead of
   re-adding a duplicate. `s2s_datasource_widget.py`.
+- Reopening a QGIS project did not reliably reload its associated GeoE3
+  model - the link was keyed by Python's randomly-salted `hash()`, which
+  differs across every QGIS session. The association is now a plain,
+  directly-stored project property. `geoe3_dock.py`, `tree_panel.py`.
+- Loading a different GeoE3 project switched the associated QGIS project
+  straight over whatever was open, with no save prompt, and the newly
+  opened project had no way to be found again on a later reopen.
+  Switching now prompts to save first and re-links the project it
+  switches to. `geoe3_dock.py`, `blank_project_guard.py`.
+- Opening a QGIS project with no linked GeoE3 model (including a blank
+  `File > New` project) left whatever model/panel a previous project had
+  loaded on screen instead of showing onboarding. `geoe3_dock.py`,
+  `__init__.py`.
+- A country pack bundle restored into a fresh project had its QGIS
+  project link saved only in memory, so reopening that project later
+  fell back to onboarding instead of loading the restored model.
+  `import_country_pack_task.py`.
+- A failed study area creation left the user stuck on the same
+  half-finished Create Project panel with no way back to the start.
+  Failures now return to the Setup panel with a clear warning.
+  `create_project_panel.py`, `geoe3_dock.py`.
 
 ## [2.2.6] - 2026-12-02
 
