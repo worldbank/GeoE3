@@ -40,6 +40,7 @@ import os
 from typing import Callable, Dict, List, Optional
 
 from osgeo import gdal, ogr
+from qgis.core import Qgis, QgsRasterLayer
 
 from geest.core.country_pack import (
     INDEX_SCORE_TABLE_NAME,
@@ -552,6 +553,14 @@ def _extract_raster(pack_path: str, table_name: str, out_dir: str) -> str:
     if result is None:
         raise RuntimeError(f"Failed to extract raster '{table_name}': {gdal.GetLastErrorMsg()}")
     result = None  # noqa: F841 - closes/flushes the dataset
+    # gdal.Translate() returning a dataset handle isn't proof the file it
+    # points at is actually usable - the same "didn't raise, but wrote
+    # nothing real" failure mode confirmed for gdal:warpreproject (see
+    # WorkflowBase._subset_raster_layer()) is worth guarding against
+    # here too, rather than letting a broken extraction surface as a
+    # confusing failure the next time something tries to open it.
+    if QgsRasterLayer(out_path).isValid() is False:
+        raise RuntimeError(f"Extracted raster '{table_name}' is not a usable raster: '{out_path}'.")
     return out_path
 
 
@@ -761,6 +770,7 @@ def import_country_pack(
     imports_dir = os.path.join(working_directory, "country_pack_imports")
     inputs_dir = os.path.join(imports_dir, "inputs")
     results_dir = os.path.join(imports_dir, "results")
+    other_rasters_dir = os.path.join(imports_dir, "other_rasters")
     inputs_gpkg = os.path.join(imports_dir, "inputs.gpkg")
     results_gpkg = os.path.join(imports_dir, "results.gpkg")
     study_area_dir = os.path.join(working_directory, "study_area")
@@ -802,7 +812,31 @@ def import_country_pack(
             elif table_name in mask_table_names:
                 mask_paths.append(_extract_study_area_mask(pack_path, table_name, study_area_dir))
             elif table_name in study_area_layer_names:
-                _extract_vector_into(pack_path, table_name, study_area_gpkg)
+                # Everything landing here is assumed to be a plain
+                # study_area.gpkg vector layer (see this module's own
+                # docstring) - true for every table actually bundled by
+                # study_area_sources(), but not a safe assumption for a
+                # raster table that didn't match any of the three
+                # model-driven target dicts above (a stale indicator id,
+                # a schema this importer doesn't know about yet, etc.).
+                # _extract_vector_into() would just fail trying to OGR-
+                # open it, dropping it into "skipped" with no trace of
+                # it ever having been a raster at all (worldbank/GeoE3
+                # field report, 2026-12-03). Checked against the pack
+                # itself, not guessed from a model field, for the same
+                # reason _pack_table_kind() exists at all - there's no
+                # stale-path problem here since it never consults one.
+                if _pack_table_kind(pack_path, table_name) == "raster":
+                    _extract_raster(pack_path, table_name, other_rasters_dir)
+                    log_message(
+                        f"'{table_name}' is a raster table not referenced by any configured "
+                        "input/result/mask - extracted to country_pack_imports/other_rasters/ "
+                        "but no model.json field points at it.",
+                        tag="GeoE3",
+                        level=Qgis.Warning,
+                    )
+                else:
+                    _extract_vector_into(pack_path, table_name, study_area_gpkg)
             else:
                 continue
             imported.append(table_name)

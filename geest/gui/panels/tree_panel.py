@@ -783,11 +783,21 @@ class TreePanel(QWidget):
             values = sparkline_data.read_grid_column_values(gpkg_path, item.gridColumnName())
             palette = "likert"
 
+        # "aggregate" is one row per subnational zone, not one per grid
+        # cell (see _sparkline_source_for_output()) - a project with a
+        # single aggregation boundary feature genuinely has "1 zone
+        # scored", but captioning it "1 grid cells scored" reads as a
+        # drastic undercount against the ~32k grid cells every other
+        # stop reports, when it's actually just a different unit
+        # entirely (worldbank/GeoE3 field report, 2026-12-02).
+        unit = "zone" if stop_key == "aggregate" else "grid cell"
         if len(values) == 0:
-            self.item_info_panel.set_sparkline_unavailable("No scored cells yet.")
+            self.item_info_panel.set_sparkline_unavailable(f"No scored {unit}s yet.")
             return
         counts, colors = sparkline_data.histogram_and_colors(values, palette)
-        self.item_info_panel.set_sparkline_data(counts, colors, f"{len(values):,} grid cells scored")
+        self.item_info_panel.set_sparkline_data(
+            counts, colors, f"{len(values):,} {unit}{'s' if len(values) != 1 else ''} scored"
+        )
 
     def on_previous_button_clicked(self):
         """⚙️ On previous button clicked."""
@@ -2288,6 +2298,17 @@ class TreePanel(QWidget):
                 duration=5,
             )
             return
+
+        # Without this, the layer kept QGIS's arbitrary default solid
+        # fill, completely hiding whatever GeoE3 result is showing
+        # underneath it - the real style is a 90% transparent white
+        # fill, just enough to see the settlement extents without
+        # blocking the layer it sits on top of.
+        qml_path = resources_path("resources", "qml", "ghsl_settlements.qml")
+        if os.path.exists(qml_path):
+            error_message, success = layer.loadNamedStyle(qml_path)
+            if not success:
+                log_message(f"Could not style GHSL settlements layer: {error_message}", tag="GeoE3")
 
         # Add to map under Study Area group
         project = QgsProject.instance()

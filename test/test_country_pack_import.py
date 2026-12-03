@@ -4,12 +4,14 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from osgeo import gdal, ogr
 
 from geest.core.country_pack import INDEX_SCORE_TABLE_NAME, PROJECT_MODEL_TABLE_NAME, build_country_pack
 from geest.core.country_pack_import import (
     _ensure_empty_gpkg,
+    _extract_raster,
     _indicator_import_targets,
     _project_level_import_targets,
     _result_import_targets,
@@ -390,6 +392,66 @@ class TestImportCountryPack(unittest.TestCase):
         self.assertIsNotNone(vector_ds.GetLayerByName(layer_name))
         vector_ds = None
 
+    def test_s2s_layer_source_field_holding_a_raster_survives_the_round_trip(self):
+        """Regression test for the field actually populated at national/
+        local scale for an environmental-hazards indicator - confirmed
+        live (worldbank/GeoE3 field report, 2026-12-03): "Fire" round-
+        tripped through build+import still ended up pointing straight
+        at the pack's own GPKG subdataset (GPKG:pack_path:Fire) instead
+        of an extracted standalone GeoTIFF, failing gdal:warpreproject
+        on Windows later during analysis."""
+        model = self._model()
+        model["dimensions"][0]["factors"][0]["indicators"].append(
+            {
+                "id": "Fire",
+                "analysis_mode": "use_environmental_hazards",
+                "environmental_hazards_raster": "",
+                "environmental_hazards_layer_source": os.path.join(TEST_DATA, "rasters", "raster.tif"),
+            }
+        )
+        build_country_pack(working_directory=TEST_DATA, model=model, output_path=self.pack_path)
+
+        summary = import_country_pack(self.pack_path, self.import_dir)
+        self.assertEqual(summary["skipped"], [])
+
+        with open(os.path.join(self.import_dir, "model.json"), encoding="utf-8") as f:
+            reloaded = json.load(f)
+        fire = next(i for i in reloaded["dimensions"][0]["factors"][0]["indicators"] if i["id"] == "Fire")
+        new_source = fire["environmental_hazards_layer_source"]
+
+        self.assertTrue(new_source.startswith(self.import_dir))
+        self.assertNotIn("GPKG:", new_source)
+        raster_ds = gdal.Open(new_source)
+        self.assertIsNotNone(raster_ds)
+        raster_ds = None
+
+    def test_an_unrecognised_raster_table_is_extracted_instead_of_dropped(self):
+        """Regression test: a raster table that doesn't match any
+        indicator/project/result/mask target used to be assumed to be a
+        study_area.gpkg vector layer and silently dropped into
+        "skipped" once that inevitable OGR-open failed (worldbank/GeoE3
+        field report, 2026-12-03)."""
+        self._build_pack()
+        # Simulate a raster table none of the importer's targeting dicts
+        # recognise - append-mode write directly into the already-built
+        # pack, same as build_country_pack()'s own raster writes.
+        gdal.Translate(
+            self.pack_path,
+            os.path.join(TEST_DATA, "rasters", "raster.tif"),
+            format="GPKG",
+            creationOptions=["RASTER_TABLE=orphan_raster", "APPEND_SUBDATASET=YES"],
+        )
+
+        summary = import_country_pack(self.pack_path, self.import_dir)
+
+        self.assertIn("orphan_raster", summary["imported"])
+        self.assertNotIn("orphan_raster", summary["skipped"])
+        extracted_path = os.path.join(self.import_dir, "country_pack_imports", "other_rasters", "orphan_raster.tif")
+        self.assertTrue(os.path.exists(extracted_path))
+        raster_ds = gdal.Open(extracted_path)
+        self.assertIsNotNone(raster_ds)
+        raster_ds = None
+
     def test_feature_counts_survive_the_round_trip(self):
         self._build_pack()
         import_country_pack(self.pack_path, self.import_dir)
@@ -427,6 +489,50 @@ class TestImportCountryPack(unittest.TestCase):
                 import_country_pack(not_a_pack, self.import_dir)
         finally:
             os.remove(not_a_pack)
+
+
+class TestExtractRaster(unittest.TestCase):
+    """_extract_raster() pulls one raster table out of a pack as a
+    standalone GeoTIFF - see WorkflowBase._subset_raster_layer()'s own
+    docstring for the sibling failure mode this guards against
+    (gdal:warpreproject "succeeding" with no usable output on Windows).
+    gdal.Translate() not raising is similarly not proof the file it
+    wrote is actually usable (worldbank/GeoE3 field report, 2026-12-03).
+    """
+
+    def setUp(self):
+        self.pack_path = os.path.join(TEST_DATA, "_extract_raster_test.gpkg")
+        if os.path.exists(self.pack_path):
+            os.remove(self.pack_path)
+        gdal.Translate(
+            self.pack_path,
+            os.path.join(TEST_DATA, "rasters", "raster.tif"),
+            format="GPKG",
+            creationOptions=["RASTER_TABLE=fire"],
+        )
+        self.out_dir = tempfile.mkdtemp(prefix="geoe3_extract_raster_test_")
+
+    def tearDown(self):
+        if os.path.exists(self.pack_path):
+            os.remove(self.pack_path)
+        shutil.rmtree(self.out_dir, ignore_errors=True)
+
+    def test_extracts_a_real_usable_geotiff(self):
+        out_path = _extract_raster(self.pack_path, "fire", self.out_dir)
+
+        self.assertTrue(os.path.exists(out_path))
+        raster_ds = gdal.Open(out_path)
+        self.assertIsNotNone(raster_ds)
+        raster_ds = None
+
+    def test_raises_if_translate_writes_nothing_usable(self):
+        # Simulates the same "didn't raise, but produced nothing real"
+        # failure confirmed for gdal:warpreproject - Translate() still
+        # returns a (non-None) dataset handle, but the path it claims
+        # to have written to doesn't actually exist.
+        with patch("geest.core.country_pack_import.gdal.Translate", return_value=object()):
+            with self.assertRaises(RuntimeError):
+                _extract_raster(self.pack_path, "fire", self.out_dir)
 
 
 class TestEnsureEmptyGpkg(unittest.TestCase):

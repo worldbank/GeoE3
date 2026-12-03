@@ -15,6 +15,42 @@ single step begins.
 
 ## [Unreleased]
 
+## [2.2.7] - 2026-12-03
+
+Not yet released.
+
+### Fixed
+
+- S2S-sourced layers (e.g. environmental hazards) no longer flood the
+  Layers panel at the project root. They now land in a dedicated,
+  hidden-by-default "S3 Layers" group at the bottom of the layer tree,
+  and reloading an already-downloaded layer reuses it instead of
+  re-adding a duplicate. `s2s_datasource_widget.py`.
+
+## [2.2.6] - 2026-12-02
+
+Field-test follow-ups on top of 2.2.5 below, not yet released.
+
+### Fixed
+
+- Clicking a GeoE3 tree item re-entered its Score Distribution sparkline
+  automatically on every later tree click once the user had visited it
+  once, re-running its (uncached, main-thread) grid query every single
+  time - a real freeze on Windows with a slow/remote working directory.
+  Loading the sparkline is now always one deliberate click on a new
+  dual-tone "Load Histogram" button on the Sparkline page itself, which
+  swaps itself out for the chart once clicked. `item_info_panel.py`.
+- `use_environmental_hazards` (and any other raster-sourced workflow)
+  failed with "Raster file '...' does not exist" for a raster table
+  stored inside a GeoPackage (`GPKG:path:table`, the shape a country-
+  pack import or a layer picked straight from a `.gpkg` produces) -
+  `os.path.exists()` can never recognise that URI syntax.
+  `_resolve_raster_source_for_processing()` now validates via
+  `QgsRasterLayer(...).isValid()` instead. `workflow_base.py`.
+- The raster layer combo box in the raster data-source widget was
+  capped at a fixed 420px width instead of expanding to fill the
+  dialog. `raster_datasource_widget.py`.
+
 ## [2.2.5] - 2026-12-02
 
 Field-test follow-ups on top of 2.2.4 below, not yet released.

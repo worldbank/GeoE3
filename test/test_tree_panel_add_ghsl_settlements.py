@@ -26,6 +26,10 @@ from geest.gui.panels.tree_panel import TreePanel
 
 class TestAddGhslSettlementsToMapRestoresVisibility(unittest.TestCase):
     def setUp(self):
+        # QgsProject.instance() is a process-wide singleton shared with
+        # every other test module - a prior test's own layer can still
+        # be sitting in it if its tearDown ran before this one's setUp.
+        QgsProject.instance().clear()
         self.temp_dir = tempfile.mkdtemp(prefix="test_add_ghsl_settlements_")
         study_area_dir = os.path.join(self.temp_dir, "study_area")
         os.makedirs(study_area_dir)
@@ -79,6 +83,39 @@ class TestAddGhslSettlementsToMapRestoresVisibility(unittest.TestCase):
         layer_nodes = [child for child in study_area_group.children() if hasattr(child, "layer")]
         self.assertEqual(len(layer_nodes), 1)
         self.assertTrue(layer_nodes[0].isVisible())
+
+    @patch("geest.gui.panels.tree_panel.iface")
+    def test_style_is_loaded_instead_of_qgiss_arbitrary_default(self, mock_iface):
+        """Regression test: the layer kept QGIS's arbitrary default solid
+        fill, completely hiding the GeoE3 Score layer underneath it -
+        add_ghsl_settlements_to_map() never called loadNamedStyle() at
+        all. This only asserts that ghsl_settlements.qml's own style got
+        applied (a semi-transparent white fill, not an opaque one) - the
+        exact transparency level is tuned directly in QGIS and belongs
+        to that QML file, not re-asserted here as a specific number."""
+        project = QgsProject.instance()
+        root = project.layerTreeRoot()
+        study_area_group = root.insertGroup(0, "GeoE3 Study Area")
+
+        TreePanel.add_ghsl_settlements_to_map(self.panel)
+
+        # Scoped to this group's own children, not project.mapLayers() -
+        # the whole-project map-layer collection isn't cleared between
+        # tests, so it can pick up an unrelated leftover layer.
+        layer_nodes = [child for child in study_area_group.children() if hasattr(child, "layer")]
+        self.assertEqual(len(layer_nodes), 1)
+        layer = layer_nodes[0].layer()
+
+        renderer = layer.renderer()
+        # ghsl_settlements.qml may wrap its fill symbol in an
+        # QgsInvertedPolygonRenderer (a "mask everything outside this
+        # polygon" technique) - unwrap it to reach the actual fill.
+        if hasattr(renderer, "embeddedRenderer") and renderer.embeddedRenderer() is not None:
+            renderer = renderer.embeddedRenderer()
+        fill_color = renderer.symbol().color()
+
+        self.assertEqual((fill_color.red(), fill_color.green(), fill_color.blue()), (255, 255, 255))
+        self.assertLess(fill_color.alpha(), 255, "fill must be semi-transparent, not QGIS's opaque default")
 
 
 if __name__ == "__main__":

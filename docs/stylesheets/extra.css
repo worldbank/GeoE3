@@ -363,6 +363,24 @@ body,
     color: var(--brand-blue);
 }
 
+/* Material's own .grid rule (display:grid; grid-template-columns:
+   repeat(auto-fit, minmax(...))) is on .grid.cards itself, not the
+   <ul>/<ol> inside it - that's set to display:contents, so its <li>
+   cards become direct grid items of .grid.cards. A responsive column
+   count can split an even number of cards into an asymmetric last row
+   (e.g. 3 then 1 alone) depending on viewport width. The landing
+   page's "What's in the box" always has exactly four cards - pin it
+   to a fixed 2x2 instead of leaving it to auto-fit. */
+.md-typeset .grid.cards {
+    grid-template-columns: repeat(2, 1fr);
+}
+
+@media (max-width: 768px) {
+    .md-typeset .grid.cards {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* -----------------------------------------------------------------------
    Admonitions — brand-coloured per FR-054 / FR-080.
      · note      → grey (Note)
