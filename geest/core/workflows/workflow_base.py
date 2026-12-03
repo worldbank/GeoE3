@@ -1095,7 +1095,17 @@ class WorkflowBase(QObject):
         raster_source = str(raster_source or "").strip()
         if not raster_source:
             raise QgsProcessingException(f"Raster source is empty for workflow '{self.workflow_name}'.")
-        if not os.path.exists(raster_source):
+        # A raster source isn't always a plain filesystem path - a raster
+        # table stored inside a GeoPackage (GPKG:path:table, the shape a
+        # country-pack import or a layer picked straight from a .gpkg
+        # produces) is a GDAL subdataset URI, which os.path.exists()
+        # can never recognise - it always returns False for that syntax,
+        # rejecting a perfectly valid, openable raster (worldbank/GeoE3
+        # field report, 2026-12-02: "Fire" hazard raster imported from a
+        # country pack). Validate the same way the QgsRasterLayer branch
+        # above already does instead - it still correctly rejects a
+        # genuinely missing/broken source either way.
+        if not QgsRasterLayer(raster_source).isValid():
             raise QgsProcessingException(
                 f"Raster file '{raster_source}' does not exist for workflow '{self.workflow_name}'. "
                 "Please check the file path in the workflow settings."

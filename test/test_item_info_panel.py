@@ -194,10 +194,12 @@ class TestItemInfoPanelShowItem(unittest.TestCase):
         self.assertNotIn("Warning", self.panel.item_meta_label.toPlainText())
         self.assertEqual(self.panel.item_meta_label.toPlainText(), "Indicator")
 
-    def test_methodology_link_replaced_by_sparkline_for_items_without_a_technique(self):
+    def test_more_link_offers_sparkline_for_items_without_a_technique(self):
         # A dimension never has its own technique, but every dimension is
-        # Sparkline-eligible (see show_item()) - "more" now offers that
-        # page directly instead of just disappearing (confirmed live).
+        # Sparkline-eligible (see show_item()) - more_link is the only
+        # explicit way in now, the Sparkline page itself lives on its
+        # own tab with sparkline_load_button as its content (confirmed
+        # live).
         item = make_fake_item("dimension", "Accessibility")
 
         self.panel.show_item(item)
@@ -211,11 +213,12 @@ class TestItemInfoPanelShowItem(unittest.TestCase):
         self.panel.show_item(item)
 
         self.assertTrue(self.panel.more_link.isVisible())
+        self.assertEqual(self.panel.more_link.text(), "Methodology  →")
 
-    def test_methodology_link_replaced_by_sparkline_for_unmapped_analysis_mode(self):
+    def test_more_link_offers_sparkline_for_unmapped_analysis_mode(self):
         # No technique maps to this analysis_mode, but the indicator is
-        # still Sparkline-eligible, so "more" skips straight to Sparkline
-        # rather than offering a Methodology page that doesn't exist.
+        # still Sparkline-eligible - more_link offers Sparkline directly
+        # since there's no Methodology page of its own to show first.
         item = make_fake_item("indicator", "Total score", analysis_mode="factor_aggregation")
 
         self.panel.show_item(item)
@@ -258,6 +261,85 @@ class TestItemInfoPanelShowItem(unittest.TestCase):
         self.panel.show_item(item)
 
         self.assertEqual(self.panel.stack.currentIndex(), 1)
+
+
+class TestItemInfoPanelSparklineButton(unittest.TestCase):
+    """Reaching the Sparkline page only ever shows sparkline_load_button
+    in place of the chart - loading the chart itself is a second,
+    separate click, and showing a different item never re-enters the
+    page automatically (worldbank/GeoE3 field report, 2026-12-02: the
+    old auto-continuation re-ran the Sparkline's own grid query on
+    every tree click once the user had visited it for any item, a real
+    freeze on Windows with a slow/remote working directory).
+    """
+
+    def setUp(self):
+        self.panel = ItemInfoPanel()
+        # isVisible() reflects the whole ancestor chain, not just this
+        # widget's own setVisible() flag - without an actual show(), every
+        # child reports isVisible() == False regardless of its own state
+        # (see TestItemInfoPanelMethodologySlideOver.setUp()'s own note).
+        self.panel.show()
+
+    def _navigate_to_sparkline_page(self, item):
+        self.panel.show_item(item)
+        self.panel.more_link.click()
+
+    def test_navigating_to_it_shows_the_load_button_not_the_chart(self):
+        item = make_fake_item("indicator", "Clinics nearby", analysis_mode="use_point_per_cell")
+        self.panel.show_item(item)
+        self.panel._show_methodology_page()
+
+        self._navigate_to_sparkline_page(item)
+
+        self.assertEqual(self.panel.stack.currentIndex(), 3)
+        self.assertTrue(self.panel.sparkline_load_button.isVisible())
+        self.assertFalse(self.panel.sparkline_chart.isVisible())
+
+    def test_clicking_the_load_button_swaps_in_the_chart(self):
+        item = make_fake_item("dimension", "Accessibility")
+        self._navigate_to_sparkline_page(item)
+
+        self.panel.sparkline_load_button.click()
+
+        self.assertFalse(self.panel.sparkline_load_button.isVisible())
+        self.assertTrue(self.panel.sparkline_chart.isVisible())
+
+    def test_clicking_the_load_button_emits_sparklineRequested(self):
+        item = make_fake_item("dimension", "Accessibility")
+        self._navigate_to_sparkline_page(item)
+        received = []
+        self.panel.sparklineRequested.connect(received.append)
+
+        self.panel.sparkline_load_button.click()
+
+        self.assertEqual(len(received), 1)
+
+    def test_showing_a_different_item_does_not_stay_on_the_sparkline_page(self):
+        first = make_fake_item("dimension", "Accessibility")
+        self._navigate_to_sparkline_page(first)
+        self.assertEqual(self.panel.stack.currentIndex(), 3)
+
+        second = make_fake_item("dimension", "Digital Inclusion")
+        self.panel.show_item(second)
+
+        self.assertEqual(self.panel.stack.currentIndex(), 0)
+
+    def test_revisiting_the_page_resets_to_the_load_button(self):
+        # Clicking the load button once must not leave the chart showing
+        # on a later visit for a DIFFERENT item/stop - always re-asking
+        # on click is the only way to never show stale data (see
+        # _show_sparkline_page()'s docstring).
+        item = make_fake_item("dimension", "Accessibility")
+        self._navigate_to_sparkline_page(item)
+        self.panel.sparkline_load_button.click()
+        self.assertTrue(self.panel.sparkline_chart.isVisible())
+        self.panel.show_item(make_fake_item("dimension", "Digital Inclusion"))
+
+        self._navigate_to_sparkline_page(item)
+
+        self.assertTrue(self.panel.sparkline_load_button.isVisible())
+        self.assertFalse(self.panel.sparkline_chart.isVisible())
 
 
 class TestItemInfoPanelMethodologySlideOver(unittest.TestCase):

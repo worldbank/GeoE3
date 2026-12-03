@@ -61,7 +61,13 @@ class RasterDataSourceWidget(BaseDataSourceWidget):
         self.raster_layer_combo = QgsMapLayerComboBox()
         self.raster_layer_combo.setFilters(QgsMapLayerProxyModel.Filter.RasterLayer)
         self.raster_layer_combo.setAllowEmptyLayer(True)
-        self.raster_layer_combo.setMaximumWidth(420)
+        # Expanding + no maximum width: this is the one control in the row
+        # meant to grow into whatever space the dialog/table column has -
+        # the source link next to it is deliberately Preferred/fixed-width
+        # so it never does (see _add_source_link()'s own docstring). A
+        # previous 420px cap here left that space unclaimed by anything,
+        # showing as a large empty gap after a visibly undersized combo.
+        self.raster_layer_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         # Insert placeholder text at the top (only visually, not as a selectable item)
         self.raster_layer_combo.setCurrentIndex(-1)  # Ensure no selection initially
         self.raster_layer_combo.setEditable(True)  # Make editable temporarily for placeholder
@@ -72,7 +78,7 @@ class RasterDataSourceWidget(BaseDataSourceWidget):
         self.raster_layer_combo.setEditable(False)  # Lock back to non-editable after setting placeholder
 
         self.raster_layer_combo.setToolTip("Raster chosen from file system will have preference")
-        self.layout.addWidget(self.raster_layer_combo)
+        self.layout.addWidget(self.raster_layer_combo, stretch=1)
 
         # Restore previously selected raster layer
         raster_layer_id = self.attributes.get(f"{self.widget_key}_layer_id", None)

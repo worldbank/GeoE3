@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- Score Distribution: a simple bar-chart histogram -->
+  <rect x="3.5" y="13" width="3.2" height="7" rx="0.8" fill="#002244"/>
+  <rect x="8.4" y="8.5" width="3.2" height="11.5" rx="0.8" fill="#009FDA"/>
+  <rect x="13.3" y="4.5" width="3.2" height="15.5" rx="0.8" fill="#002244"/>
+  <rect x="18.2" y="10.5" width="3.2" height="9.5" rx="0.8" fill="#009FDA"/>
+  <line x1="2.5" y1="20.5" x2="21.5" y2="20.5" stroke="#002244" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

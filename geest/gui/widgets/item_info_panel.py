@@ -19,7 +19,7 @@ pattern anyway: a dock panel next to the controls the user is already
 looking at beats a floating label on the map.
 """
 
-from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QSize, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QIcon, QPixmap, QTextDocument
 from qgis.PyQt.QtWidgets import (
     QFrame,
@@ -146,6 +146,10 @@ class ItemInfoPanel(QWidget):
         # show_item()), or per-stop for "analysis" (see
         # _render_current_output(), ANALYSIS_OUTPUT_STOPS' "sparkline" key).
         self._sparkline_eligible = False
+        # stop_key to send with sparklineRequested once the Sparkline
+        # page's load button is actually clicked (see
+        # _show_sparkline_page()/_on_sparkline_load_button_clicked()).
+        self._pending_sparkline_stop_key = ""
         # Which of Item(0)/Methodology(1)/Sparkline(3) the user last
         # explicitly navigated to, for indicator/factor/dimension items -
         # show_item() consults this so switching to another indicator
@@ -323,12 +327,17 @@ class ItemInfoPanel(QWidget):
         self.item_meta_label = _scrollable_text("metaLabel")
         text_col.addWidget(self.item_meta_label, 1)
 
-        # Only ever shown for the GeoE3 Score carousel stop once it has
-        # a calculated result (see _render_current_output()) - hidden
-        # the rest of the time, so it never crowds the description for
-        # every other item/stop. The stretch + margins keep it off both
-        # the right and bottom edges of the card instead of looking
-        # jammed into the corner.
+        # Bottom-right: only ever shown for the GeoE3 Score carousel
+        # stop once it has a calculated result (see
+        # _render_current_output()) - hidden the rest of the time, so
+        # it does mot crowd the description for every other item/stop.
+
+        # The stretch + margin keeps it off the right/bottom edge of
+        # the card instead of looking jammed into the corner. Loading
+        # the Score Distribution sparkline itself now happens entirely
+        # on the Sparkline page (sparkline_load_button, see
+        # _build_sparkline_page()) - getting there from here is just
+        # "Sparkline  →" on more_link, see _show_item_page().
         report_button_row = QHBoxLayout()
         report_button_row.setContentsMargins(0, 4, 4, 2)
         report_button_row.addStretch(1)
@@ -391,12 +400,31 @@ class ItemInfoPanel(QWidget):
         self.sparkline_heading_label.setObjectName("headingLabel")
         outer.addWidget(self.sparkline_heading_label)
 
+        # The load button IS the content area until clicked - loading
+        # the sparkline runs a grid query (see geest.core.sparkline_data)
+        # that's cheap but not free, so it stays opt-in rather than
+        # firing every time this page is entered (worldbank/GeoE3 field
+        # report, 2026-12-02 - see show_item()'s docstring for the
+        # Windows-unresponsiveness history behind that choice). Clicking
+        # it swaps it out for the real chart below.
+        self.sparkline_load_button = QToolButton()
+        self.sparkline_load_button.setObjectName("sparklineLoadButton")
+        self.sparkline_load_button.setIcon(QIcon(resources_path("resources", "icons", "topics", "sparkline.svg")))
+        self.sparkline_load_button.setIconSize(QSize(32, 32))
+        self.sparkline_load_button.setText("Load Histogram")
+        self.sparkline_load_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.sparkline_load_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sparkline_load_button.clicked.connect(self._on_sparkline_load_button_clicked)
+        outer.addWidget(self.sparkline_load_button, 0, Qt.AlignmentFlag.AlignHCenter)
+
         self.sparkline_chart = SparklineChart()
+        self.sparkline_chart.setVisible(False)
         outer.addWidget(self.sparkline_chart)
 
         self.sparkline_caption_label = QLabel("")
         self.sparkline_caption_label.setObjectName("statusLabel")
         self.sparkline_caption_label.setWordWrap(True)
+        self.sparkline_caption_label.setVisible(False)
         outer.addWidget(self.sparkline_caption_label)
 
         outer.addStretch(1)
@@ -408,7 +436,7 @@ class ItemInfoPanel(QWidget):
         while an analysis run, resource download, or report export is
         under way. Lives here rather than in the host panel's own
         layout so it can share the card's space with "what is this
-        item" - the two are mutually exclusive, never shown at once.
+        item" - the two are mutually exclusive.
 
         Returns:
             The page widget.
@@ -515,9 +543,13 @@ class ItemInfoPanel(QWidget):
 
         Doubles as the analysis-output carousel's "next" button whenever
         one is active (see set_analysis_outputs()) - otherwise it's the
-        indicator/methodology "Methodology →" link, then (for any role)
-        the "Sparkline →" link once there's nothing more specific left
-        to show.
+        Item page's "Methodology →" link (then Methodology's own
+        "Sparkline →" link once there's nothing more specific left to
+        show), or the Item page's own "Sparkline →" link directly for
+        an item with no technique of its own. Either way, arriving on
+        the Sparkline page only ever shows sparkline_load_button - see
+        _show_sparkline_page()'s docstring for why actually loading the
+        chart stays a separate, deliberate click.
         """
         if not self._expanded:
             self.set_expanded(True)
@@ -576,7 +608,7 @@ class ItemInfoPanel(QWidget):
             # factor/dimension (e.g. "Sparkline  →"), always forcing it
             # to "Methodology  →" instead (confirmed live).
             return
-        # Snapshot the text show_item() just painted for the real item, so
+        # Snapshot the text show_item() just painted for the item, so
         # stop 0 ("score") can be restored to it later - including after
         # cycling away and back, when nothing else still has these
         # values lying around (see _render_current_output()). Text only,
@@ -841,7 +873,7 @@ class ItemInfoPanel(QWidget):
     def _analysis_default_description(self, item) -> str:
         """⚙️ Context-aware default description for the top-level Analysis node.
 
-        model.json never carries a real "description" for the Analysis
+        model.json doesnt carry a real "description" for the Analysis
         item itself (only dimensions/factors/indicators do), and the
         root item has no parent to borrow one from via
         _inherited_description() - so this fills in generic copy
@@ -975,23 +1007,22 @@ class ItemInfoPanel(QWidget):
         # progress display the user is actually watching.
         if self._progress_active:
             return
-        # Land on the same KIND of page the user was already viewing for
-        # the previous item - switching between indicators/factors/
-        # dimensions while reading a Methodology or Sparkline page
-        # should carry that choice over to the newly-selected item, not
-        # silently reset to the plain Item page every time (confirmed
-        # live - expected to behave like a tab that stays selected
-        # across tree rows). Falls back gracefully when the new item
-        # doesn't support the remembered page (e.g. was on Methodology,
-        # new item is a factor/dimension with no technique of its own).
-        # Not consulted for "analysis" - set_analysis_outputs() (called
-        # right after this, see TreePanel.on_item_clicked()) always
-        # starts a freshly-selected analysis node's own carousel at
-        # stop 0's Item view by design, overriding whatever this picks.
+        # Land on Methodology for the newly-selected item if the user
+        # was already reading Methodology for the previous one - that
+        # page is cheap (no disk I/O), so carrying the choice over is
+        # harmless. Sparkline is deliberately NOT carried over the same
+        # way any more: it used to re-enter automatically here too,
+        # which re-ran its own (uncached, main-thread) grid query on
+        # EVERY tree click once the user had visited it once - a real
+        # freeze on Windows with a slow/remote working directory
+        # (worldbank/GeoE3 field report, 2026-12-02). Loading it is now
+        # always one deliberate click on sparkline_load_button, not
+        # automatic. Not consulted for "analysis" - set_analysis_outputs()
+        # (called right after this, see TreePanel.on_item_clicked())
+        # always starts a freshly-selected analysis node's own carousel
+        # at stop 0's Item view by design, overriding whatever this picks.
         if self._active_page == 1 and technique_key is not None:
             self._show_methodology_page()
-        elif self._active_page in (1, 3) and self._sparkline_eligible:
-            self._show_sparkline_page()
         else:
             self._show_item_page()
 
@@ -1040,16 +1071,23 @@ class ItemInfoPanel(QWidget):
         self._active_page = 1
 
     def _show_sparkline_page(self) -> None:
-        """⚙️ Switch to the Sparkline page and ask the host for its data.
+        """⚙️ Switch to the Sparkline page, showing sparkline_load_button.
 
-        Emits sparklineRequested every time this page is entered rather
-        than caching the last result - the host (TreePanel) is the one
-        that knows whether the underlying data could have changed since
-        the last visit (a re-run, a different carousel stop), and the
-        read itself (geest.core.sparkline_data) is cheap enough for a
-        single explicit "I just navigated here" trigger, unlike doing it
-        on every tree click.
+        Shows sparkline_load_button in place of the chart, and the
+        actual grid query (geest.core.sparkline_data, see
+        _on_sparkline_load_button_clicked()) stays a separate, deliberate
+        click. The button is reset to "not yet loaded" every time this
+        page is entered, even for a stop/item already loaded once this
+        session, rather than caching across visits - the host
+        (TreePanel) is the one that knows whether the underlying data
+        could have changed since the last visit (a re-run, a different
+        carousel stop), so always re-asking on click is the only way to
+        not show stale data.
+
         """
+        self.sparkline_load_button.setVisible(True)
+        self.sparkline_chart.setVisible(False)
+        self.sparkline_caption_label.setVisible(False)
         stop_key = ""
         if self._output_stops:
             # "Back" returns to this SAME stop's Item view; "next"
@@ -1075,7 +1113,20 @@ class ItemInfoPanel(QWidget):
         self.more_link.setVisible(True)
         self.stack.setCurrentIndex(3)
         self._active_page = 3
-        self.sparklineRequested.emit(stop_key)
+        self._pending_sparkline_stop_key = stop_key
+
+    def _on_sparkline_load_button_clicked(self) -> None:
+        """⚙️ Explicit, deliberate request to load the Score Distribution sparkline.
+
+        Replaces sparkline_load_button with the chart (set_sparkline_data()/
+        set_sparkline_unavailable() fill it in once the host responds to
+        sparklineRequested) - see _show_sparkline_page()'s docstring for
+        why loading is opt-in rather than automatic.
+        """
+        self.sparkline_load_button.setVisible(False)
+        self.sparkline_chart.setVisible(True)
+        self.sparkline_caption_label.setVisible(True)
+        self.sparklineRequested.emit(self._pending_sparkline_stop_key)
 
     def set_sparkline_data(self, counts, colors, caption: str) -> None:
         """⚙️ Feed the Sparkline page's chart - called by the host in response to sparklineRequested.
