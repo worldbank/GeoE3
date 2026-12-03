@@ -62,6 +62,10 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
     switch_to_previous_tab = pyqtSignal()
     # Signal to set the working directory
     working_directory_changed = pyqtSignal(str)
+    # Signal emitted (with a human-readable reason) when study area creation
+    # fails, so the dock can route the user back to the start instead of
+    # leaving them on a half-finished panel.
+    project_creation_failed = pyqtSignal(str)
 
     MIN_H3_ESTIMATED_CELLS = 3
     MAX_H3_ESTIMATED_CELLS = 200000
@@ -699,6 +703,7 @@ class CreateProjectPanel(FORM_CLASS, QWidget):
         self.processing_info_label.setEnabled(True)
         self.child_progress_bar.setVisible(False)
         self.study_area_task = None
+        self.project_creation_failed.emit(reason)
 
     def _default_render_strategy_for_small_grid(self, gpkg_path: str) -> None:
         """Default a fresh project's analysis display to vector on a small grid.

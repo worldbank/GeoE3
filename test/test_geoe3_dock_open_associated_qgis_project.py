@@ -24,6 +24,7 @@ from utilities_for_testing import get_qgis_app
 QGIS_APP, CANVAS, IFACE, PARENT = get_qgis_app()
 
 from qgis.core import QgsProject, QgsVectorLayer  # noqa: E402
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
 
 from geest.gui.geoe3_dock import GeoE3Dock  # noqa: E402
 from geest.utilities import resources_path  # noqa: E402
@@ -62,7 +63,13 @@ class TestOpenAssociatedQgisProjectRoadNetworkRace(unittest.TestCase):
             QgsProject.instance().addMapLayer(self.decoy_layer)
             return True
 
-        with patch.object(QgsProject.instance(), "read", side_effect=fake_read):
+        # open_associated_qgis_project() now prompts to save first if the
+        # current project is dirty - mocked out so a real modal (no human
+        # present to answer it) can't block the test.
+        with (
+            patch.object(QgsProject.instance(), "read", side_effect=fake_read),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Discard),
+        ):
             self.dock.open_associated_qgis_project()
 
         self.assertEqual(

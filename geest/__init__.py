@@ -320,6 +320,10 @@ class GeoE3Plugin:
             | QDockWidget.DockWidgetFeature.DockWidgetFloatable  # noqa: W503
         )
         QgsProject.instance().readProject.connect(self.dock_widget.qgis_project_changed)
+        # File > New (or any other project clear) fires `cleared`, not
+        # `readProject` - without this, starting a blank project left
+        # whatever model the previous project had loaded still showing.
+        QgsProject.instance().cleared.connect(self.dock_widget.qgis_project_changed)
 
         # This is mainly useful when reloading the plugin - check if we have a
         # project loaded and if there is a model.json file associated with it
@@ -824,11 +828,15 @@ for module_name in list(sys.modules.keys()):
         except Exception as e:  # nosec B110
             log_message(f"Warning saving dock geometry: {e}")
 
-        # Disconnect the project changed signal
+        # Disconnect the project changed signals
         try:
             QgsProject.instance().readProject.disconnect(self.dock_widget.qgis_project_changed)
         except Exception as e:  # nosec B110
             # Signal already disconnected, or Qt objects already deleted
+            log_message(f"Warning during signal disconnection: {e}")
+        try:
+            QgsProject.instance().cleared.disconnect(self.dock_widget.qgis_project_changed)
+        except Exception as e:  # nosec B110
             log_message(f"Warning during signal disconnection: {e}")
 
         # Remove toolbar icons and clean up (each guarded so one dead Qt

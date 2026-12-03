@@ -15,7 +15,6 @@ from qgis.PyQt.QtGui import QPainter
 from qgis.PyQt.QtWidgets import QDockWidget, QStackedWidget, QVBoxLayout, QWidget
 
 from geest.core.integrity_checks import study_area_setup_complete
-from geest.core.settings import setting
 from geest.gui.panels import (
     CreateProjectPanel,
     CreditsPanel,
@@ -28,6 +27,7 @@ from geest.gui.panels import (
     SetupPanel,
     TreePanel,
 )
+from geest.gui.panels.blank_project_guard import ensure_current_qgis_project_saved
 from geest.utilities import (
     log_message,
     theme_background_image,
@@ -209,6 +209,7 @@ class GeoE3Dock(QDockWidget):
             self.create_project_widget.working_directory_changed.connect(
                 lambda _path: self.s2s_widget.set_working_directory(self.create_project_widget.working_dir)
             )
+            self.create_project_widget.project_creation_failed.connect(self._open_setup_after_project_creation_failure)
 
             # S2S_PANEL = 5
             # Create and add the "S2S" panel
@@ -385,44 +386,68 @@ class GeoE3Dock(QDockWidget):
             return
         project_path = QgsProject.instance().fileName()
         log_message(f"QGIS project changed to {project_path}")
-        if project_path:
-            checksum = hash(project_path)
-            geoe3_project = setting(str(checksum), None, prefer_project_setting=True)
-            log_message(
-                f"GeoE3 project path : {geoe3_project} ({checksum})",  # noqa E225
-                tag="GeoE3",  # noqa E225
-                level=Qgis.Info,  # noqa E225
-            )
-            if geoe3_project and os.path.exists(os.path.join(geoe3_project, "model.json")):
-                if not study_area_setup_complete(geoe3_project):
-                    # model.json is written early in the wizard, before the
-                    # study area GeoPackage/grid is built - its presence
-                    # alone doesn't mean study area creation ever finished.
-                    # Previously this landed straight on the indicator tree
-                    # "as if ready to run" with nothing actually set up
-                    # (worldbank/GeoE3 #535).
-                    log_message(
-                        f"{geoe3_project} has model.json but no completed study area - "
-                        "reopening the Create Project wizard instead of the indicator tree.",
-                        tag="GeoE3",
-                        level=Qgis.Warning,
-                    )
-                    self._open_incomplete_project_as_create_project()
-                    return
-                self.tree_widget.set_working_directory(geoe3_project)
-                self.stacked_widget.setCurrentIndex(TREE_PANEL)  # Tree tab
-                self.road_network_widget.set_working_directory(geoe3_project)
-                saved_path = self.tree_widget.road_network_layer_path()
-                log_message(f"Restoring road network layer from model: {saved_path}")
-                self.road_network_widget.restore_layer_from_path(saved_path)
-                if self.tree_widget.working_directory:
-                    self.tree_widget.set_qgis_project_path(project_path)
+        if not project_path:
+            # A blank/never-saved project (e.g. File > New) has nothing to
+            # look up - fall back to onboarding rather than leaving whatever
+            # model the previous project had loaded on screen.
+            self._reset_to_onboarding()
+            return
+
+        geoe3_project, ok = QgsProject.instance().readEntry("geoe3", "model_path")
+        if not ok or not geoe3_project:
+            geoe3_project = None
+        log_message(
+            f"GeoE3 project path : {geoe3_project}",
+            tag="GeoE3",
+            level=Qgis.Info,
+        )
+        if geoe3_project and os.path.exists(os.path.join(geoe3_project, "model.json")):
+            if not study_area_setup_complete(geoe3_project):
+                # model.json is written early in the wizard, before the
+                # study area GeoPackage/grid is built - its presence
+                # alone doesn't mean study area creation ever finished.
+                # Previously this landed straight on the indicator tree
+                # "as if ready to run" with nothing actually set up
+                # (worldbank/GeoE3 #535).
+                log_message(
+                    f"{geoe3_project} has model.json but no completed study area - "
+                    "reopening the Create Project wizard instead of the indicator tree.",
+                    tag="GeoE3",
+                    level=Qgis.Warning,
+                )
+                self._open_incomplete_project_as_create_project()
+                return
+            self.tree_widget.set_working_directory(geoe3_project)
+            self.stacked_widget.setCurrentIndex(TREE_PANEL)  # Tree tab
+            self.road_network_widget.set_working_directory(geoe3_project)
+            saved_path = self.tree_widget.road_network_layer_path()
+            log_message(f"Restoring road network layer from model: {saved_path}")
+            self.road_network_widget.restore_layer_from_path(saved_path)
+            if self.tree_widget.working_directory:
+                self.tree_widget.set_qgis_project_path(project_path)
+        else:
+            # This QGIS project has never been linked to a GeoE3 model (or
+            # the link points at a folder whose model.json is gone) -
+            # previously the dock just stayed on whatever panel it already
+            # had, showing a stale model from a different project.
+            self._reset_to_onboarding()
+
+    def _reset_to_onboarding(self) -> None:
+        """Return the dock to onboarding and drop any previously loaded model.
+
+        Called whenever the just-opened (or just-cleared) QGIS project has
+        no GeoE3 model associated with it.
+        """
+        self.tree_widget.working_directory = None
+        self.stacked_widget.setCurrentIndex(INTRO_PANEL)
 
     def open_associated_qgis_project(self) -> None:
         """Open the QGIS project associated with the current GeoE3 project.
 
         Reads the qgis_project_path from the model and opens it if it exists
-        and differs from the current project.
+        and differs from the current project. Prompts to save unsaved
+        changes in the current QGIS project first - previously this read()
+        straight over whatever was open, with no save prompt at all.
         """
         qgis_path = self.tree_widget.qgis_project_path()
         if not qgis_path or not qgis_path.strip():
@@ -438,6 +463,12 @@ class GeoE3Dock(QDockWidget):
         if qgis_path == current_path:
             log_message("QGIS project is already open", tag="GeoE3", level=Qgis.Info)
             return
+        if not ensure_current_qgis_project_saved(self):
+            self.message_bar.pushWarning(
+                "GeoE3",
+                "Project switch cancelled - the QGIS project associated with this GeoE3 project was not opened.",
+            )
+            return
         log_message(f"Opening associated QGIS project: {qgis_path}", tag="GeoE3", level=Qgis.Info)
         self._suppress_qgis_project_changed = True
         # The road network panel only ever shows a read-only label fed from
@@ -445,8 +476,16 @@ class GeoE3Dock(QDockWidget):
         # widget reacting to QgsProject's layer registry here, so nothing
         # can overwrite the saved path while read() loads the new layers.
         saved_road_network_path = self.tree_widget.road_network_layer_path()
+        working_directory = self.tree_widget.working_directory
         try:
             QgsProject.instance().read(qgis_path)
+            if working_directory:
+                # qgis_project_changed() is suppressed above, so the usual
+                # write-back it would do never runs here - without this,
+                # the project just opened has no association pointing back
+                # at this GeoE3 model, and reopening it directly would fall
+                # back to onboarding instead of loading this model.
+                QgsProject.instance().writeEntry("geoe3", "model_path", working_directory)
         except Exception as e:
             log_message(
                 f"Failed to open QGIS project: {e}",
@@ -560,6 +599,21 @@ class GeoE3Dock(QDockWidget):
         """Open create-project panel with a clean new-project UI state."""
         self.create_project_widget.reset_for_new_project_flow()
         self.stacked_widget.setCurrentIndex(CREATE_PROJECT_PANEL)
+
+    def _open_setup_after_project_creation_failure(self, reason: str) -> None:
+        """Return to the Setup panel after study area creation fails.
+
+        Previously a failed creation left the user on the same half-finished
+        Create Project panel with only a small inline label explaining why,
+        and no path back to the start - they had to notice it themselves and
+        click Continue again. Routing back to Setup with a message bar
+        warning makes the failure impossible to miss.
+        """
+        self.stacked_widget.setCurrentIndex(SETUP_PANEL)
+        self.message_bar.pushWarning(
+            "GeoE3",
+            f"Could not create the study area: {reason} Please check your settings and try again.",
+        )
 
     def _open_incomplete_project_as_create_project(self) -> None:
         """Open create-project panel for a project whose study area setup never finished.
