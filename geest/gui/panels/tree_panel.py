@@ -70,7 +70,7 @@ from geest.core.integrity_checks import (
     save_model_json_atomically,
 )
 from geest.core.reports import AnalysisReport, StudyAreaReport
-from geest.core.settings import set_setting, setting
+from geest.core.settings import setting
 from geest.core.tasks import AnalysisReportTask, CountryPackTask
 from geest.core.utilities import add_grid_layer_to_map, add_to_map, validate_network_layer
 from geest.core.women_considerations import resolve_women_enabling_for_factor
@@ -1065,6 +1065,10 @@ class TreePanel(QWidget):
             level=Qgis.Info,
         )
         self.working_directory = new_directory
+        # Associate this QGIS project with this GeoE3 model directly, as a
+        # project property - the model's own qgis_project_path attribute
+        # (set_qgis_project_path()) is the mirror of this on the other side.
+        QgsProject.instance().writeEntry("geoe3", "model_path", self.working_directory)
         # Verify (and self-heal if needed) the study area GeoPackage before
         # the user starts working with this project.
         self.check_study_area_gpkg_health(reason="project open")
@@ -1078,12 +1082,6 @@ class TreePanel(QWidget):
         # fully settled.
         QTimer.singleShot(3000, self.prompt_remove_orphaned_layers)
         model_path = os.path.join(new_directory, "model.json")
-
-        project_path = QgsProject.instance().fileName()
-        if project_path:
-            checksum = hash(project_path)
-        else:
-            checksum = None
 
         if os.path.exists(model_path):
             try:
@@ -1115,8 +1113,6 @@ class TreePanel(QWidget):
                 settings = QSettings()
                 # This is the top level folder for work files
                 settings.setValue("last_working_directory", self.working_directory)
-                # Use QGIS internal settings for the association between model path and QGIS project
-                set_setting(str(checksum), self.working_directory, store_in_project=True)
 
             except Exception as e:
                 log_message(

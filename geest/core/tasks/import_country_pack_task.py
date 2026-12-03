@@ -278,6 +278,13 @@ class ImportCountryPackTask(QgsTask):
 
         if added:
             project_path = os.path.join(self.working_directory, f"{project_name}.qgz")
+            # Written into the project before the save below, not after -
+            # working_directory_changed() will set this same property too,
+            # but only in memory, once the dock loads this model.json after
+            # the task finishes; without it here, the .qgz saved on disk
+            # would have no way back to this model, and reopening it later
+            # would fall back to onboarding instead of loading it.
+            project.writeEntry("geoe3", "model_path", self.working_directory)
             if project.write(project_path):
                 log_message(f"Saved QGIS project to '{project_path}'.", tag="GeoE3", level=Qgis.Info)
                 model["qgis_project_path"] = project_path
